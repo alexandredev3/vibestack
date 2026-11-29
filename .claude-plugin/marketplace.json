@@ -1,0 +1,14 @@
+{
+  "name": "vibestack-local",
+  "description": "Local marketplace for vibestack.",
+  "owner": {
+    "name": "Alexandre Costa"
+  },
+  "plugins": [
+    {
+      "name": "vibestack",
+      "source": "./",
+      "description": "vibestack: playbook-driven agent workflows, engineering principles, and review skills."
+    }
+  ]
+}
