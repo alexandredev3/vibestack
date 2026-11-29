@@ -37,7 +37,7 @@ When the model rule is missing and it matters, ask whether the user wants to pic
 
 ## Get set up
 
-1. Install from a terminal with `claude plugin marketplace add ~/www/vibestack`, then `claude plugin install vibestack@vibestack-local`. Inside a session, `/plugin` does the same from a menu.
+1. Install from a terminal with `claude plugin marketplace add ~/www/vibestack`, then `claude plugin install vibestack@vibestack`. Inside a session, `/plugin` does the same from a menu.
 2. Run [`/vibestack:setup-vibestack`](../setup-vibestack/SKILL.md). It asks for a reasoning budget, maps a model to each role, and writes a rule to `~/.claude/rules/vibestack-models.md`. The rule applies to new chats. Then it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Start a real task with `/vibestack:playbook`, a goal, and a check that can pass or fail.
 

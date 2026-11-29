@@ -10,7 +10,7 @@ Depth is also what makes parallel agents safe. Once you trust one agent to write
 
 ```bash
 claude plugin marketplace add ~/www/vibestack
-claude plugin install vibestack@vibestack-local
+claude plugin install vibestack@vibestack
 ```
 
 Or run `/plugin` inside a session and install it from the menu.
