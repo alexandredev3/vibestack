@@ -10,7 +10,7 @@ A guided flow for turning the user's working conventions into a skill agents wil
 
 Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
 
-This skill orchestrates three others: an inline mining pass (see step 1), Anthropic's `skill-creator` (authoring), and the `humanizer` skill (prose discipline). It sequences them. It doesn't replace them.
+This skill orchestrates three others: an inline mining pass (see step 1), Anthropic's `skill-creator` (authoring), and the **humanizer** skill (prose discipline). It sequences them. It doesn't replace them.
 
 ## Flow
 
@@ -76,7 +76,7 @@ Use Anthropic's `skill-creator` skill to author the skill. If it isn't installed
 
 ### 5. Iterate on prose
 
-Apply the `humanizer` skill and `skill-creator`'s writing guidelines to every line.
+Apply the **humanizer** skill and `skill-creator`'s writing guidelines to every line.
 
 Show the draft to the user and take feedback. Expect multiple iterations. Cut ruthlessly. A mode skill is not a manual.
 

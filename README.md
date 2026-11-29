@@ -23,6 +23,8 @@ Claude Code prefixes plugin commands and agents, so every skill is `/vibestack:<
 
 Vibestack is based on [pstack](https://github.com/cursor/plugins/tree/main/pstack) by Lauren Tan ([poteto](https://x.com/poteto)). Most of what's here comes from pstack, including the playbooks, the principles, and the "go deep first" approach.
 
+The `humanizer` skill comes from [humanizer](https://github.com/blader/humanizer) by Siqi Chen, version 3.0.0, under the MIT license in `skills/humanizer/LICENSE`.
+
 The port changed a few things:
 
 - It runs as a native Claude Code plugin, with no adapter or translation step.

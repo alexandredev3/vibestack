@@ -18,7 +18,7 @@ The remaining triggers live only here:
 - Starting any agent, whether a subagent or a teammate → the first line of its kickoff is `Read ${CLAUDE_SKILL_DIR}/worker.md before anything else.` The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `playbook-agent`.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
-- Prose, your reply included → the `humanizer` skill. Docs, PR descriptions, commit messages → **technical-writing**.
+- Prose, your reply included → **humanizer**. Docs, PR descriptions, commit messages → **technical-writing**.
 - Before commit → the built-in `simplify` skill over the diff. Before review → **no-comments**.
 - Shipping UI / IDE / CLI → the project's `verify-*` skill (see **create-verification-skill**), else the built-in `run` skill.
 - A number you measured → **benchmark-checklist**.

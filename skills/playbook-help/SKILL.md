@@ -80,7 +80,7 @@ The default answer is `/vibestack:playbook`, which runs most of the others when 
 | Fix a bug test-first when a cheap local test exists | [`/vibestack:tdd`](../tdd/SKILL.md) |
 | Apply TypeScript rules to `.ts` or `.tsx` work | [`/vibestack:typescript-best-practices`](../typescript-best-practices/SKILL.md) |
 | Strip comments before review, using a reviewer that didn't write them | [`/vibestack:no-comments`](../no-comments/SKILL.md) |
-| Clean AI tells out of prose | `/humanizer` (your own skill, outside vibestack) |
+| Clean AI tells out of prose | [`/vibestack:humanizer`](../humanizer/SKILL.md) |
 | Write docs, an RFC, a README, a PR description, or a commit message to a standard | [`/vibestack:technical-writing`](../technical-writing/SKILL.md) |
 | Hear the last reply again in plain words | [`/vibestack:bro`](../bro/SKILL.md) |
 | Give agents a scripted way to drive the app and prove behavior | [`/vibestack:create-verification-skill`](../create-verification-skill/SKILL.md) |

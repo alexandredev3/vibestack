@@ -21,7 +21,7 @@ Format a round like so:
 ➡️ <your recommended answer>
 ```
 
-Word each question so "yes" accepts your recommended answer. Make each recommendation clear, and when you can, show with an example how the solution would look. Apply the `humanizer` skill to the question bodies, recommendations, and examples.
+Word each question so "yes" accepts your recommended answer. Make each recommendation clear, and when you can, show with an example how the solution would look. Apply the **humanizer** skill to the question bodies, recommendations, and examples.
 
 My answers settle decisions, which pushes the frontier outward and unblocks the questions that depended on them. Recompute the frontier after each round and ask the next one. A question that depends on another question still open in this round belongs in a later round. If an answer shows that two questions in a round depended on each other after all, reopen the affected one in the next round.
 
