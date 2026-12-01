@@ -1,0 +1,32 @@
+{
+  "area": "shipping",
+  "summary": "Shipping now imports the shared middleware through the router.",
+  "changes": {
+    "nodes": [
+      { "id": "router", "label": "webhook router", "status": "modified" },
+      { "id": "shipping", "label": "/webhooks/shipping", "status": "context" },
+      { "id": "labels", "label": "label printer", "status": "context" }
+    ],
+    "edges": [{ "from": "router", "to": "shipping" }, { "from": "shipping", "to": "labels" }]
+  },
+  "impact": {
+    "text": "Label printing stops when shipping webhooks fail.",
+    "nodes": [
+      { "id": "labels", "label": "label printer", "risk": "medium" },
+      { "id": "shipping", "label": "shipping provider callbacks", "risk": "high" }
+    ],
+    "edges": [{ "from": "shipping", "to": "labels" }]
+  },
+  "risks": [
+    {
+      "id": "retry-cap",
+      "title": "Labels stop printing during the outage",
+      "detail": "Label jobs depend on the shipping callback.",
+      "where": "src/shipping/label.ts:8",
+      "severity": "medium",
+      "confidence": "low",
+      "verified": false,
+      "area": "shipping"
+    }
+  ]
+}

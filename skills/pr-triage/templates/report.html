@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1c1c1c; --muted: #5f6368; --line: #d0d4d9;
+    --surface: #f6f8fa; --accent: #1971c2; --quote: #8a6d00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111418; --fg: #e6e8eb; --muted: #9aa1a9; --line: #2f353c;
+      --surface: #1a1f25; --accent: #74b4ff; --quote: #e3c35a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111418; --fg: #e6e8eb; --muted: #9aa1a9; --line: #2f353c;
+    --surface: #1a1f25; --accent: #74b4ff; --quote: #e3c35a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--fg);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+  main { max-width: 920px; margin: 0 auto; padding: 32px 16px 64px; }
+  h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 4px; }
+  h2 { font-size: 1.15rem; margin: 2.2em 0 0.6em; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  a { color: var(--accent); overflow-wrap: anywhere; }
+  code { background: var(--surface); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; font-size: 0.88em; overflow-wrap: anywhere; }
+  pre { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; padding: 12px; overflow-x: auto; }
+  pre code { border: 0; padding: 0; background: none; }
+  blockquote { margin: 12px 0; padding: 4px 12px; border-left: 3px solid var(--quote); color: var(--muted); }
+  ul { padding-left: 1.3em; }
+  li { margin: 4px 0; }
+  .diagram { margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; background: var(--surface); }
+  .diagram svg { max-width: 100%; height: auto; }
+  .error { color: #c92a2a; }
+  footer { max-width: 920px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 0.85rem; }
+</style>
+</head>
+<body>
+<main id="report"><p>Loading the report. Drawing the diagrams needs a network connection.</p></main>
+<footer>Made by /vibestack:pr-triage. Read-only: nothing was posted to the merge request.</footer>
+<script type="application/json" id="report-md">{{REPORT_JSON}}</script>
+<script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/lib/marked.umd.js" integrity="sha384-fGlgqlm/GUgiVEyV6lvBJbxjprBPT1g0VoE9o/FjCWntEwOQYGqANQdFeFlqbObP" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11.16.0/dist/mermaid.min.js" integrity="sha384-T/0lMUdJpd2S1ZHtRiofG3htU3xPCrFVeAQ1UUE2TJwlEJSV5NUwn30kP28n238E" crossorigin="anonymous"></script>
+<script>
+(function () {
+  var root = document.getElementById("report");
+  var source = JSON.parse(document.getElementById("report-md").textContent);
+  if (!window.marked || !window.DOMPurify) {
+    var pre = document.createElement("pre");
+    pre.textContent = source;
+    root.replaceChildren(pre);
+    return;
+  }
+  var dirty = window.marked.parse(source, { gfm: true });
+  // The report quotes PR text, so nothing in it may load a remote resource.
+  root.innerHTML = window.DOMPurify.sanitize(dirty, {
+    FORBID_TAGS: ["img", "picture", "source", "video", "audio", "track", "iframe", "object", "embed", "style", "link", "form", "input", "svg", "math"],
+    FORBID_ATTR: ["style", "srcset", "background", "poster"],
+  });
+  root.querySelectorAll("a[href]").forEach(function (a) {
+    a.setAttribute("target", "_blank");
+    a.setAttribute("rel", "noopener noreferrer");
+  });
+  var blocks = root.querySelectorAll("pre > code.language-mermaid");
+  if (!window.mermaid || blocks.length === 0) return;
+  blocks.forEach(function (codeEl) {
+    var div = document.createElement("div");
+    div.className = "diagram mermaid";
+    div.textContent = codeEl.textContent;
+    codeEl.parentElement.replaceWith(div);
+  });
+  var dark = document.documentElement.dataset.theme === "dark" ||
+    (document.documentElement.dataset.theme !== "light" &&
+      window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+  window.mermaid.initialize({ startOnLoad: false, securityLevel: "strict", theme: dark ? "dark" : "default" });
+  window.mermaid.run({ querySelector: ".diagram.mermaid", suppressErrors: true }).catch(function (err) {
+    var p = document.createElement("p");
+    p.className = "error";
+    p.textContent = "A diagram failed to draw: " + err;
+    root.appendChild(p);
+  });
+})();
+</script>
+</body>
+</html>

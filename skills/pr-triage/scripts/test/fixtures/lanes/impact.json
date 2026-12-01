@@ -1,0 +1,69 @@
+{
+  "summary": "Adds `verifySignature` middleware and a retry loop with exponential backoff to the payment webhook handler.",
+  "areas": [
+    { "id": "webhooks", "label": "src/webhooks", "paths": ["src/webhooks/"], "analyzed": true },
+    { "id": "billing", "label": "src/billing", "paths": ["src/billing/"], "analyzed": true },
+    { "id": "shipping", "label": "src/shipping", "paths": ["src/shipping/"], "analyzed": false }
+  ],
+  "changes": {
+    "nodes": [
+      { "id": "verify", "label": "verifySignature (new) <mw>", "status": "added", "area": "webhooks" },
+      { "id": "payments", "label": "/webhooks/payments", "status": "modified", "area": "webhooks" },
+      { "id": "retry", "label": "retry(\"charge\") | backoff; 50%", "status": "added", "area": "billing" },
+      { "id": "shipping", "label": "/webhooks/shipping", "status": "context", "area": "shipping" }
+    ],
+    "edges": [
+      { "from": "payments", "to": "verify", "change": "added" },
+      { "from": "shipping", "to": "verify", "change": "added" },
+      { "from": "payments", "to": "retry", "change": "added" }
+    ]
+  },
+  "impact": {
+    "text": "Both webhook routes now pass through `verifySignature`. The billing job queue sees retried charges.",
+    "nodes": [
+      { "id": "verify", "label": "verifySignature", "risk": "high" },
+      { "id": "shipping", "label": "shipping provider callbacks", "risk": "high" },
+      { "id": "queue", "label": "billing job queue", "risk": "medium" },
+      { "id": "payments", "label": "payment provider", "risk": "low" }
+    ],
+    "edges": [
+      { "from": "shipping", "to": "verify", "label": "different secret" },
+      { "from": "payments", "to": "verify" },
+      { "from": "verify", "to": "queue" }
+    ]
+  },
+  "risks": [
+    {
+      "id": "shipping-secret",
+      "title": "Shipping webhooks fail the new signature check",
+      "detail": "The middleware checks the payment secret, but shipping signs with its own secret.",
+      "where": "src/webhooks/verify.ts:12",
+      "severity": "high",
+      "confidence": "high",
+      "verified": false,
+      "area": "webhooks",
+      "already_raised": "https://gitlab.com/team/app/-/merge_requests/7#note_11",
+      "flow": {
+        "participants": [
+          { "id": "provider", "label": "Shipping provider" },
+          { "id": "mw", "label": "verifySignature: payment secret" },
+          { "id": "handler", "label": "shipping handler" }
+        ],
+        "steps": [
+          { "from": "provider", "to": "mw", "text": "POST /webhooks/shipping, signed with the shipping secret" },
+          { "from": "mw", "to": "handler", "text": "rejects with 401; never reaches the handler", "fails": true }
+        ]
+      }
+    },
+    {
+      "id": "retry-cap",
+      "title": "The retry loop has no maximum",
+      "detail": "A provider outage keeps the worker busy forever.",
+      "where": "src/billing/retry.ts:40",
+      "severity": "medium",
+      "confidence": "medium",
+      "verified": false,
+      "area": "billing"
+    }
+  ]
+}

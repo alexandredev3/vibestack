@@ -1,0 +1,29 @@
+#!/bin/sh
+# Run a TypeScript entry with the first runtime that can execute it.
+#
+# Usage: node-ts <entry.ts> [args...]
+#
+# Tries Node 22.18 to 22.x or 23.6 and later, then Bun 1.1.5 and later, then
+# Deno 2 and later. Exits 127 when none is installed.
+[ $# -ge 1 ] || { echo "usage: node-ts <entry.ts> [args...]" >&2; exit 2; }
+entry=$1
+shift
+version() {
+  command -v "$1" >/dev/null || { echo 0; return; }
+  "$1" --version 2>/dev/null | sed -n '1s/[^0-9]*\([0-9]*\)\.\([0-9]*\)\.\([0-9]*\).*/\1 \2 \3/p' | {
+    read -r major minor patch
+    echo $((${major:-0} * 1000000 + ${minor:-0} * 1000 + ${patch:-0}))
+  }
+}
+node=$(version node)
+if [ "$node" -ge 23006000 ] || { [ "$node" -ge 22018000 ] && [ "$node" -lt 23000000 ]; }; then
+  exec node --disable-warning=ExperimentalWarning "$entry" "$@"
+fi
+if [ "$(version bun)" -ge 1001005 ]; then
+  exec bun "$entry" "$@"
+fi
+if [ "$(version deno)" -ge 2000000 ]; then
+  exec deno run --quiet --no-prompt --allow-read --allow-write --allow-env "$entry" "$@"
+fi
+echo "pr-triage needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later." >&2
+exit 127
