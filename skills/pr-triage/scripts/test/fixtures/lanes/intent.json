@@ -1,0 +1,11 @@
+{
+  "why": "Payment webhooks fail when the provider retries during a deploy. The MR adds retry with backoff and moves the signature check into shared middleware, per issue #482.",
+  "gaps": [
+    "The issue asks for retries on payment webhooks only, but the middleware also wraps /webhooks/shipping."
+  ],
+  "sources": [
+    { "label": "MR description", "read": true },
+    { "label": "#482", "url": "https://gitlab.com/team/app/-/issues/482", "read": true },
+    { "label": "PAY-311", "read": false, "note": "no Jira connector in this session" }
+  ]
+}

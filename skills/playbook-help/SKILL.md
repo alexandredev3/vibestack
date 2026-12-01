@@ -73,6 +73,7 @@ The default answer is `/vibestack:playbook`, which runs most of the others when 
 | Catch up on what changed in this chat since their last message, in plain words and small visuals, with every item waiting on them listed and decidable from the reply alone | [`/vibestack:ketchup`](../ketchup/SKILL.md) |
 | Catch up like `/vibestack:ketchup`, in a short subtitled video of slides, with the waiting calls as text under it | [`/vibestack:ketchup-video`](../ketchup-video/SKILL.md) |
 | Know what a small diff could break outside itself | [`/vibestack:blast-radius`](../blast-radius/SKILL.md) |
+| Get briefed on a teammate's PR/MR before reviewing it: what lands, why, what it touches, what could break, and the debt it adds, with diagrams and nothing posted | [`/vibestack:pr-triage`](../pr-triage/SKILL.md) |
 | Settle types and module shape before code that crosses a function boundary | [`/vibestack:architect`](../architect/SKILL.md) |
 | Get several attempts at one brief, merged into the best one | [`/vibestack:arena`](../arena/SKILL.md) |
 | Run parallel checks over slices, or race workers, in their own worktrees | [`/vibestack:swarm`](../swarm/SKILL.md) |
@@ -105,6 +106,7 @@ Close calls:
 - `/vibestack:how` explains what the code does. `/vibestack:why` explains the reasons. `/vibestack:teach` runs one or both and explains the result plainly.
 - `/vibestack:arena` gives every worker the same brief and merges the best parts. `/vibestack:swarm` splits work into slices or a race and returns one report.
 - `/vibestack:interrogate` reviews the diff. `/vibestack:blast-radius` looks for breakage outside the diff and proves the one fact that makes the change safe.
+- `/vibestack:pr-triage` briefs the user on someone else's PR/MR before they review it, reads only, and runs no code. Use `/vibestack:blast-radius` to prove one of its risks by running code, `/vibestack:teach` to understand an area in depth, and `/vibestack:interrogate` to try to break a diff.
 - `/vibestack:recall` rebuilds context across recent chats. `/vibestack:ketchup` covers only this chat since the user's last message. Resuming one specific chat or branch is the Session pickup playbook.
 - `/vibestack:figure-it-out` designs one rigorous run. The Autonomous run playbook drives one task to a finish condition.
 
