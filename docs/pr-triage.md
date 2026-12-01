@@ -1,0 +1,92 @@
+# PR triage
+
+`/vibestack:pr-triage` briefs you on a teammate's PR before you review it. It covers what lands, why, what it touches, where it could break, and the tech debt it adds. The briefing shows up in chat and as an HTML page with diagrams. It doesn't review the code line by line, and it never posts anything to the platform.
+
+## Requirements
+
+- `gh` for GitHub or `glab` for GitLab, logged in to the PR's host.
+- One of Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later.
+- A clone of the repo. The PR's repo has to be one of the clone's remotes, so a fork with an `upstream` remote works.
+
+## Run it
+
+Start it from the clone:
+
+```text
+/vibestack:pr-triage                 # the PR of the current branch
+/vibestack:pr-triage 482             # PR 482 on upstream, or origin when there's no upstream
+/vibestack:pr-triage <PR or MR URL>
+```
+
+| Flag | Effect |
+|---|---|
+| `--fresh` | Run a full triage even when nothing moved since the last one. |
+| `--area <area>` | Go deeper on one area of the saved triage. |
+| `--model <model>`, `--effort <effort>` | Model and effort for this run's subagents. |
+| `--publish` | Also publish the page as a private claude.ai artifact. |
+| `--unlock` | Take the PR's lock from another session. It warns you and asks first. |
+
+On the first run it asks whether to add its data folder to `permissions.additionalDirectories` in `~/.claude/settings.json`. With that entry, its subagents can read the triage worktree without a prompt for every file. If you say no, it won't ask again.
+
+## The report
+
+1. TL;DR, with a size and risk tag such as `Size L (620 lines, 4 areas) · Risk high: drops a column the mobile app still reads`.
+2. Why, taken from the description, the linked ticket on any tracker it can read, and the repo's docs.
+3. What changes, and Impact, each with a diagram.
+4. Where it could break, inside the diff or far from it, with a flow diagram for each high risk.
+5. Tech debt added, counting only what this PR adds.
+6. Where to look: the hunks to read first, the open review threads, and questions for the author.
+7. Not analyzed: areas it found but didn't explore in depth.
+
+Size counts added plus deleted lines and skips lockfiles, generated code, minified files, source maps and snapshots. S is under 100 lines in one area, M under 400 lines in up to three areas, L under 1,000 lines, and XL anything bigger. Risk is high when the PR touches schema or migrations, auth, money, public API or event contracts, shared infra or config, or concurrency. It's medium when the PR crosses module boundaries or changes shared utilities, and low otherwise.
+
+The page opens in your browser. It loads its Markdown and diagram libraries from jsDelivr, so it needs a network connection.
+
+## Running it again
+
+When the head and base haven't moved, it reuses the saved triage with fresh review threads and starts no subagents. Pass `--fresh` to force a new one.
+
+When the head moved, it runs a full triage and adds a "Since last triage" block. The block gives the number of new commits, or says the branch was force-pushed. It also lists the risks that went away or appeared, and counts the threads resolved and opened since.
+
+To go deeper on one area, say "go deeper on `<area>`" after a triage, or pass `--area <area>`. It needs a saved triage at the current head. If the head moved, triage again first.
+
+At the end, it offers to go deeper on the areas it skipped. It can also run `/vibestack:blast-radius` to prove a risk you pick, or `/vibestack:teach` to explain an area.
+
+## What it won't do
+
+- Write to GitHub or GitLab. Its scripts send GET requests only, plus one read-only GraphQL query on GitHub. It never comments, replies, approves, labels or merges.
+- Run project code. No tests, builds or installs run unless you pick the blast-radius follow-up.
+- Touch your checkout. It reads from its own worktree with git hooks off, so your branch, index and working tree stay as they are.
+- Delete a published artifact. You remove those yourself.
+
+It does save up to two facts per run to Claude Code's auto-memory for the repo. A fact has to hold on the target branch, and the memory entry cites the commit. Suggestions from the triage and behavior that exists only in the PR never get saved. When a triage shows an existing memory entry is wrong, it fixes the entry.
+
+## Models
+
+The two subagents run on your chat model by default. To pick another, add a line to `~/.claude/rules/vibestack-models.md`, or set it with `/vibestack:setup-vibestack`:
+
+```text
+pr-triage lanes: sonnet high
+```
+
+`--model` and `--effort` override that line for one run.
+
+## Storage and cleanup
+
+Each PR/MR gets one folder, `${CLAUDE_PLUGIN_DATA}/pr-triage/<host>/<repo>/<number>/`. With the plugin installed from this repo, that's under `~/.claude/plugins/data/vibestack-vibestack/`. The latest report is in `current/report.html` and `current/chat.md`.
+
+Every run starts with a cleanup. It removes folders untouched for 7 days, and folders for this repo's PRs that are no longer open. It skips folders that an open session has locked. Don't edit these folders by hand.
+
+## Parallel sessions
+
+You can triage different PRs in separate sessions at the same time. Each PR has its own lock, so a second session on the same PR stops and names the session that holds it. A lock left by a session that has exited is taken over on the next run. When the other session is still open but its run stopped, run the triage again in that session, close it, or pass `--unlock`.
+
+## When it stops
+
+| Message | What to do |
+|---|---|
+| A `gh auth login` or `glab auth login` command | Log in, then run it again. |
+| No remote of this clone points at the repo | Run it from a clone of that repo, or add the remote. |
+| The current branch has no open PR/MR | Pass a number or URL. |
+| Locked by another Claude session | See [Parallel sessions](#parallel-sessions). |
+| The head moved since the saved triage | Run a triage before going deeper. |
