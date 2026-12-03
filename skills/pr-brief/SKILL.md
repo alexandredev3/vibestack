@@ -1,6 +1,6 @@
 ---
-name: pr-triage
-description: "Brief the user on someone else's PR (GitHub) or MR (GitLab) before they review it: what lands, why, what it touches, where it could break near or far from the diff, and the tech debt it adds, with diagrams. Read-only toward the platform and the code. Use for /vibestack:pr-triage, 'triage this MR', 'brief me on PR 123', or before reviewing a teammate's change. Not a line-by-line review."
+name: pr-brief
+description: "Brief the user on someone else's PR (GitHub) or MR (GitLab) before they review it: what lands, why, what it touches, where it could break near or far from the diff, and the tech debt it adds, with diagrams. Read-only toward the platform and the code. Use for /vibestack:pr-brief, 'brief me on this MR' or 'brief me on PR 123', or before reviewing a teammate's change. Not a line-by-line review."
 disable-model-invocation: true
 allowed-tools:
   - Bash("${CLAUDE_SKILL_DIR}/scripts/prepare.sh" *)
@@ -9,7 +9,7 @@ allowed-tools:
   - Bash("${CLAUDE_SKILL_DIR}/scripts/node-ts" *)
 ---
 
-# PR triage
+# PR brief
 
 Brief the user on a teammate's PR or MR before they review it. The briefing says what lands, why, what it touches, where it could break inside the diff or far from it, and what tech debt it adds. It doesn't review the code line by line.
 
@@ -28,7 +28,7 @@ In the commands below, `S` stands for `${CLAUDE_SKILL_DIR}/scripts` and `D` for 
 ## Invocation
 
 ```
-/vibestack:pr-triage [<number>|<url>] [--fresh] [--area <area>] [--model <model>] [--effort <effort>] [--publish] [--unlock]
+/vibestack:pr-brief [<number>|<url>] [--fresh] [--area <area>] [--model <model>] [--effort <effort>] [--publish] [--unlock]
 ```
 
 | Argument | Meaning |
@@ -36,17 +36,17 @@ In the commands below, `S` stands for `${CLAUDE_SKILL_DIR}/scripts` and `D` for 
 | none | the PR/MR of the current branch |
 | `<number>` | a PR/MR of the `upstream` remote when there is one, else `origin` |
 | `<url>` | any PR/MR URL whose repo is one of this clone's remotes |
-| `--fresh` | run a full triage even when nothing moved |
-| `--area <area>` | go deeper on one area of the saved triage |
+| `--fresh` | run a full brief even when nothing moved |
+| `--area <area>` | go deeper on one area of the saved brief |
 | `--model`, `--effort` | the model and effort of this call's subagents |
 | `--publish` | also publish the page as a private claude.ai artifact |
 | `--unlock` | take the MR's lock from another session, after a warning and the user's yes |
 
-**Lane model.** For each subagent in this call, use `--model` and `--effort` when given. Otherwise use the `pr-triage lanes` line in `~/.claude/rules/vibestack-models.md`. With no line, or a line of `inherit-parent` or `auto`, omit `model` and `effort` so the lanes run on the parent model. Valid models are `opus`, `sonnet`, `haiku` and `fable`. Valid efforts are `low`, `medium`, `high`, `xhigh` and `max`. An unknown value stops the run before anything else happens, with the valid values listed. Flags last for one call: a later "go deeper" without flags uses the default again.
+**Lane model.** For each subagent in this call, use `--model` and `--effort` when given. Otherwise use the `pr-brief lanes` line in `~/.claude/rules/vibestack-models.md`. With no line, or a line of `inherit-parent` or `auto`, omit `model` and `effort` so the lanes run on the parent model. Valid models are `opus`, `sonnet`, `haiku` and `fable`. Valid efforts are `low`, `medium`, `high`, `xhigh` and `max`. An unknown value stops the run before anything else happens, with the valid values listed. Flags last for one call: a later "go deeper" without flags uses the default again.
 
 ## 1. First run: read access
 
-The lanes read the worktree under `D/pr-triage/`, which is outside the repo, so Claude Code may ask before each read. Check `~/.claude/settings.json`. If `permissions.additionalDirectories` lacks `D/pr-triage` (with `D` written out) and `D/pr-triage/.no-settings` doesn't exist, ask the user once with AskUserQuestion whether to add it. Say it lets every session read the triage worktrees without prompts. On yes, add the entry and keep the rest of the file as it is. On no, create the `.no-settings` file and carry on.
+The lanes read the worktree under `D/pr-brief/`, which is outside the repo, so Claude Code may ask before each read. Check `~/.claude/settings.json`. If `permissions.additionalDirectories` lacks `D/pr-brief` (with `D` written out) and `D/pr-brief/.no-settings` doesn't exist, ask the user once with AskUserQuestion whether to add it. Say it lets every session read the brief worktrees without prompts. On yes, add the entry and keep the rest of the file as it is. On no, create the `.no-settings` file and carry on.
 
 ## 2. Prepare
 
@@ -63,10 +63,10 @@ It resolves the PR/MR, takes the MR folder's lock, runs the cleanup pass, fetche
 | 0 | Go on. This session now holds the lock. |
 | 2 | Show the `login=` command and stop. |
 | 3 | Show the error and stop. |
-| 4 | Another session holds the lock. Show `!<n> is locked by another Claude session (<owner>). Run triage again in that session, close it, or pass --unlock if that run is gone.` Then handle `--unlock` as described below, or stop. |
-| 5 | Show the error and stop. It means there's no saved triage, or the head moved since it, so "go deeper" needs a fresh triage first. |
+| 4 | Another session holds the lock. Show `!<n> is locked by another Claude session (<owner>). Run the brief again in that session, close it, or pass --unlock if that run is gone.` Then handle `--unlock` as described below, or stop. |
+| 5 | Show the error and stop. It means there's no saved brief, or the head moved since it, so "go deeper" needs a fresh brief first. |
 
-**`--unlock`.** Never pass `--unlock` to `prepare.sh` on the first try. Only after exit 4, and only when the user gave `--unlock`, warn them: the other run may still be working, and two runs on one MR can save a report that mixes two commits, or a "since last triage" block against the wrong triage. Ask with AskUserQuestion whether to take the lock. On yes, run `prepare.sh` again with `--unlock`. If you can't ask, as in `claude -p`, refuse and stop.
+**`--unlock`.** Never pass `--unlock` to `prepare.sh` on the first try. Only after exit 4, and only when the user gave `--unlock`, warn them: the other run may still be working, and two runs on one MR can save a report that mixes two commits, or a "since last brief" block against the wrong brief. Ask with AskUserQuestion whether to take the lock. On yes, run `prepare.sh` again with `--unlock`. If you can't ask, as in `claude -p`, refuse and stop.
 
 If `removed=` lists folders, say in one line that the cleanup removed them.
 
@@ -74,21 +74,21 @@ From here on, every stop must run `"S/lock.sh" release <folder>` first. `save.sh
 
 ## 3. Reuse
 
-With `mode=reuse`, the head and base are the ones already triaged. Spawn no subagents. Re-render the saved lanes with the fresh threads:
+With `mode=reuse`, the head and base are the ones already briefed. Spawn no subagents. Re-render the saved lanes with the fresh threads:
 
 ```
 "S/node-ts" "S/render.ts" report --inputs <inputs> --lanes <previous> --stage <stage> --folder <folder>
 "S/save.sh" <folder> <stage>
 ```
 
-Then show the result (step 6) with one line on top: reused from the triage of `<triaged_at>`, and `--fresh` forces a new one.
+Then show the result (step 6) with one line on top: reused from the brief of `<briefed_at>`, and `--fresh` forces a new one.
 
 ## 4. Full run
 
 With `mode=full`:
 
 1. **Memory.** Claude Code's auto-memory for this repo is in your context as `MEMORY.md`. Read the entries about the touched paths or the subsystems they belong to. Subagents may not see memory, so you pass those entries on.
-2. **Lanes.** Run `"S/lock.sh" step <folder> lanes`. Spawn two subagents in one message, each with `subagent_type: "general-purpose"` and the lane model. Give each its brief's path, `<inputs>/meta.env`, the worktree, the memory entries, and its output path:
+2. **Lanes.** Run `"S/lock.sh" step <folder> lanes`. Spawn two subagents in one message, each with `subagent_type: "general-purpose"` and the lane model. Give each its lane file's path, `<inputs>/meta.env`, the worktree, the memory entries, and its output path:
    - the intent lane: `${CLAUDE_SKILL_DIR}/references/intent-lane.md`, writing `<inputs>/lanes/intent.json`
    - the impact lane: `${CLAUDE_SKILL_DIR}/references/impact-lane.md`, writing `<inputs>/lanes/impact.json`
 3. **Check the lanes.** Run `"S/node-ts" "S/render.ts" check intent|impact <file>` on each output. A lane that returns no file, or a file that still fails the check, gets one fresh subagent with the same brief. If that one fails too, release the lock and stop, naming the lane. Then run `git -C <worktree> status --porcelain`. Output there means a lane wrote files. Restore the worktree with `git -C <worktree> checkout -- . && git -C <worktree> clean -fd`, and say so in the reply.
@@ -104,10 +104,10 @@ With `mode=full`:
 
 ## 5. Go deeper
 
-The user says "go deeper on `<area>`" after a triage, or runs `--area <area>`. Match their words to an `id` or `label` in `<folder>/current/impact.json` `areas`. If nothing matches, list the areas and stop.
+The user says "go deeper on `<area>`" after a brief, or runs `--area <area>`. Match their words to an `id` or `label` in `<folder>/current/impact.json` `areas`. If nothing matches, list the areas and stop.
 
-1. Run `prepare.sh` with `--area <id>` and the same PR/MR. Exit 5 means the head moved, so tell the user to triage again first.
-2. Spawn one subagent with the impact lane's brief in "go deeper" mode on that area, with this call's lane model. It writes `<inputs>/lanes/area.json` and checks it with `render.ts check area`.
+1. Run `prepare.sh` with `--area <id>` and the same PR/MR. Exit 5 means the head moved, so tell the user to brief again first.
+2. Spawn one subagent with the impact lane file in "go deeper" mode on that area, with this call's lane model. It writes `<inputs>/lanes/area.json` and checks it with `render.ts check area`.
 3. Merge and re-render:
    ```
    "S/node-ts" "S/render.ts" merge-area --impact <folder>/current/impact.json --area <inputs>/lanes/area.json --out <inputs>/lanes/impact.json
@@ -126,9 +126,9 @@ Save at most two facts per run to Claude Code's auto-memory for this repo, witho
 
 - It's true on the target branch tip. Check it with `git show <target_ref>:<path>` at `<target_sha>`, and cite the path and the short SHA.
 - The code doesn't already state it plainly. A module list or a file layout doesn't qualify.
-- It isn't behavior that exists only in this PR/MR, and it isn't one of the triage's own risks, suggestions or questions.
+- It isn't behavior that exists only in this PR/MR, and it isn't one of the brief's own risks, suggestions or questions.
 
-When the triage shows that an existing memory entry is wrong on the target branch, fix it or delete it. Follow the memory format from your system prompt. Say in one line what you saved or fixed.
+When the brief shows that an existing memory entry is wrong on the target branch, fix it or delete it. Follow the memory format from your system prompt. Say in one line what you saved or fixed.
 
 ## 8. Offer follow-ups
 
@@ -140,12 +140,12 @@ End with a short list:
 
 ## Storage
 
-Each PR/MR has one folder, `D/pr-triage/<host>/<repo>/<number>/`, lowercased:
+Each PR/MR has one folder, `D/pr-brief/<host>/<repo>/<number>/`, lowercased:
 
 - `lock`: the lock. It's a symlink that names the owner.
 - `worktree/`: the PR/MR head, checked out with hooks off.
 - `inputs/`: what `prepare.sh` read in the latest run, plus the lane files.
-- `current`: the latest saved triage, swapped in with one rename.
+- `current`: the latest saved brief, swapped in with one rename.
 - `mr.env`, `last-used`: what cleanup reads.
 - `artifact-url`: the published page, when there is one.
 

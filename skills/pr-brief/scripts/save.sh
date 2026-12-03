@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Swap a staged triage into an MR folder in one step. The stage must hold
+# Swap a staged brief into an MR folder in one step. The stage must hold
 # report.md, chat.md, report.html and state.json. It moves to runs/<id>, and
 # the `current` symlink is replaced by one rename, so current/ always shows a
-# whole triage, old or new, even if the run is killed halfway.
+# whole brief, old or new, even if the run is killed halfway.
 #
 # Usage: save.sh <mr-folder> <stage-dir> [--keep-lock]
 #   --keep-lock  keep holding the lock after the swap (default: release it)
@@ -46,7 +46,7 @@ mv "$stage" "$f/runs/$id" || die "cannot move the stage into runs/"
 ln -s "runs/$id" "$f/current.new.$$" || die "cannot create the new current link"
 if ! ts rename "$f/current.new.$$" "$f/current"; then
 	rm -f "$f/current.new.$$"
-	die "the swap failed; current/ still shows the previous triage"
+	die "the swap failed; current/ still shows the previous brief"
 fi
 
 for old in "$f"/runs/* "$f"/stage-*; do

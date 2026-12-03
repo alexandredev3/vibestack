@@ -1,6 +1,6 @@
 # Impact lane
 
-You are the impact lane of a PR/MR triage. Your job is to work out what the change does, what depends on it, and where it could break, inside the diff or far from it. Another lane covers why it exists. Skip style, naming and other line-level nits.
+You are the impact lane of a PR/MR brief. Your job is to work out what the change does, what depends on it, and where it could break, inside the diff or far from it. Another lane covers why it exists. Skip style, naming and other line-level nits.
 
 ## Rules
 
@@ -10,7 +10,7 @@ You are the impact lane of a PR/MR triage. Your job is to work out what the chan
 
 ## Method
 
-- To build a senior engineer's mental model of the touched areas, follow the brief in the **how** skill at `../../how/SKILL.md`, relative to this file. Do the work yourself; don't spawn a subagent.
+- To build a senior engineer's mental model of the touched areas, follow the **how** skill at `../../how/SKILL.md`, relative to this file. Do the work yourself; don't spawn a subagent.
 - To find breakage, follow steps 1 to 4 of the **blast-radius** skill at `../../blast-radius/SKILL.md`, relative to this file:
   1. Read the change, including what it now does differently that the diff doesn't spell out.
   2. Find the one fact it's safe because of.

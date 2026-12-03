@@ -1,6 +1,6 @@
 ---- MODULE One ----
-\* PrTriage plus the two agreed fixes:
-\*   Q31  a per-MR lock held by triage, go deeper and follow-ups; a second
+\* PrBrief plus the two agreed fixes:
+\*   Q31  a per-MR lock held by a brief, go deeper and follow-ups; a second
 \*        session stops; cleanup skips a locked folder; a lock whose Claude
 \*        process has ended counts as free.
 \*   Q32  report.md, report.html and state.json are swapped in by one rename.
@@ -43,7 +43,7 @@ Init ==
     /\ lastComplete = 0 /\ badReuse = FALSE /\ yanked = FALSE
     /\ staleDelta = FALSE /\ mixed = FALSE
 
-YouRunTriage(s) ==
+YouRunBrief(s) ==
     /\ pc[s] \in Rest
     /\ CanLock(s)
     /\ idle7' = FALSE
@@ -69,7 +69,7 @@ YouRunTriage(s) ==
              /\ UNCHANGED badReuse
     /\ UNCHANGED <<head, base, mr, lastComplete, staleDelta, mixed>>
 
-YouRunTriageOnAnotherMR(s) ==
+YouRunBriefOnAnotherMR(s) ==
     /\ pc[s] \in Rest
     /\ NeedsCleanup
     /\ Wipe
@@ -89,7 +89,7 @@ LanesFinish(s) ==
     /\ UNCHANGED <<platform, disk, lock, kind, target, tbase, deltaBase, hist>>
 
 \* Q32: one rename swaps in report.md, report.html and state.json together.
-TriageIsSaved(s) ==
+BriefIsSaved(s) ==
     /\ pc[s] = "saving"
     /\ folder' = TRUE
     /\ reportHead' = target[s] /\ reportBase' = tbase[s]
@@ -175,11 +175,11 @@ SevenDaysPass ==
     /\ UNCHANGED <<head, base, mr, disk, lock, sess, hist>>
 
 Next ==
-    \/ \E s \in Sessions : YouRunTriage(s)
-    \/ \E s \in Sessions : YouRunTriageOnAnotherMR(s)
+    \/ \E s \in Sessions : YouRunBrief(s)
+    \/ \E s \in Sessions : YouRunBriefOnAnotherMR(s)
     \/ \E s \in Sessions : WorktreeMovesToHead(s)
     \/ \E s \in Sessions : LanesFinish(s)
-    \/ \E s \in Sessions : TriageIsSaved(s)
+    \/ \E s \in Sessions : BriefIsSaved(s)
     \/ \E s \in Sessions : YouGoDeeper(s)
     \/ \E s \in Sessions : YouStartAFollowUp(s)
     \/ \E s \in Sessions : FollowUpEnds(s)

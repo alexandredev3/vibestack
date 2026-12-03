@@ -1,5 +1,5 @@
 ---
-title: "pr-triage: one MR, one session"
+title: "pr-brief: one MR, one session"
 ---
 stateDiagram-v2
   state "Legend" as legend {
@@ -8,37 +8,37 @@ stateDiagram-v2
   }
   class lg0 orange
   class lg1 blue
-  s0: No saved triage
-  s1: Triage running, lock held
+  s0: No saved brief
+  s1: Brief running, lock held
   s2: Stopped with Ctrl-C, lock still held
-  s3: Saved triage, current
+  s3: Saved brief, current
   s4: Going deeper, lock held
-  s5: Saved triage, MR moved on
+  s5: Saved brief, MR moved on
   s6: Follow-up running, lock held
   [*] --> s0
-  s0 --> s1: you run triage
+  s0 --> s1: you run the brief
   s1 --> s0: the session ends
   s1 --> s2: you press Ctrl-C
   s2 --> s0: the session ends
-  s2 --> s1: you run triage
-  s1 --> s3: the triage is saved or the session ends
-  s1 --> s5: the triage is saved or the session ends
+  s2 --> s1: you run the brief
+  s1 --> s3: the brief is saved or the session ends
+  s1 --> s5: the brief is saved or the session ends
   s3 --> s4: you ask to go deeper
   s3 --> s5: the author pushes
   s3 --> s6: you start blast-radius or teach
-  s3 --> s1: you run triage
+  s3 --> s1: you run the brief
   s3 --> s0: a cleanup removes the folder [MR merged, closed or idle 7 days]
   s4 --> s3: the session ends
   s4 --> s2: you press Ctrl-C
   s5 --> s6: you start blast-radius or teach
-  s5 --> s1: you run triage
+  s5 --> s1: you run the brief
   s6 --> s3: the follow-up ends or the session ends
   s6 --> s2: you press Ctrl-C
   s5 --> s0: a cleanup removes the folder [MR merged, closed or idle 7 days]
   s4 --> s5: the session ends
   s6 --> s5: the follow-up ends or the session ends
   s2 --> s4: you ask to go deeper
-  s2 --> s3: the session ends or you run triage
+  s2 --> s3: the session ends or you run the brief
   s2 --> s5: the session ends
   class s0 blue
   class s1 orange
