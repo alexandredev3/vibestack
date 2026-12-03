@@ -4,9 +4,9 @@
 # a fake ssh, and fake gh/glab CLIs under a temp dir. Touches no network, no
 # real remote, and no global git config.
 #
-# Covers the edge cases agreed for pr-triage (wrong repo, not logged in,
+# Covers the edge cases agreed for pr-brief (wrong repo, not logged in,
 # merged, draft, fork, the platform's base, no PR/MR for the branch) and the
-# statechart bug paths: A cleanup under a running triage, B an interrupted
+# statechart bug paths: A cleanup under a running brief, B an interrupted
 # save, C a state.json without its report, D going deeper during another
 # run, E two full runs at once.
 #
@@ -32,7 +32,7 @@ export PATH="$tmp/bin:$PATH"
 export GIT_SSH_COMMAND="$tmp/bin/fake-ssh"
 export FAKE_REMOTES="$tmp/remotes"
 export FAKE_AUTH=yes
-export PR_TRIAGE_OWNER_PID=$$
+export PR_BRIEF_OWNER_PID=$$
 unset CLAUDE_PID CLAUDE_CODE_SESSION_ID
 data="$tmp/data"
 
@@ -243,7 +243,7 @@ expect_line "gitlab first run" "$out" "base_sha=$base"
 expect_line "gitlab first run" "$out" "threads=2"
 expect_line "gitlab first run" "$out" "open_threads=1"
 folder=$(val "$out" folder)
-expect_eq "gitlab folder layout" "$folder" "$(cd "$data" && pwd -P)/pr-triage/gitlab.com/team/app/7"
+expect_eq "gitlab folder layout" "$folder" "$(cd "$data" && pwd -P)/pr-brief/gitlab.com/team/app/7"
 expect_eq "worktree at the head" "$(git -C "$folder/worktree" rev-parse HEAD)" "$head7"
 for f in diff.patch numstat.z commits.tsv threads.json meta.env mr.json; do expect_file "inputs" "$folder/inputs/$f"; done
 expect_in "lock held after prepare" "$("$here/lock.sh" status "$folder")" "lock=mine"
@@ -257,10 +257,10 @@ sleep 600 &
 other=$!
 disown "$other"
 other_pids="$other_pids $other"
-out=$(PR_TRIAGE_OWNER_PID=$other run_prepare "$clone" 7)
+out=$(PR_BRIEF_OWNER_PID=$other run_prepare "$clone" 7)
 expect_rc "second session, same MR" $? 4 "$out"
 expect_in "second session, same MR" "$out" "owner=pid $$"
-out=$(PR_TRIAGE_OWNER_PID=$other run_prepare "$clone" 7 --area webhooks)
+out=$(PR_BRIEF_OWNER_PID=$other run_prepare "$clone" 7 --area webhooks)
 expect_rc "go deeper from another session" $? 4 "$out"
 
 # End to end: render the fixture lanes and save them.
@@ -340,7 +340,7 @@ expect_line "force-push" "$out" "delta_from=$head7"
 
 # --unlock takes the lock from a live session.
 "$here/lock.sh" release "$folder" >/dev/null
-PR_TRIAGE_OWNER_PID=$other "$here/lock.sh" take "$folder" --step lanes >/dev/null
+PR_BRIEF_OWNER_PID=$other "$here/lock.sh" take "$folder" --step lanes >/dev/null
 out=$(run_prepare "$clone" 7)
 expect_rc "locked" $? 4 "$out"
 expect_in "locked message" "$out" "last step: lanes"
@@ -352,7 +352,7 @@ expect_rc "--unlock" $? 0 "$out"
 sh -c 'exit 0' &
 dead=$!
 wait $dead
-PR_TRIAGE_OWNER_PID=$dead "$here/lock.sh" take "$folder" >/dev/null
+PR_BRIEF_OWNER_PID=$dead "$here/lock.sh" take "$folder" >/dev/null
 out=$(run_prepare "$clone" 7)
 expect_rc "dead owner" $? 0 "$out"
 "$here/lock.sh" release "$folder" >/dev/null
@@ -372,7 +372,7 @@ folder8=$(val "$out" folder)
 "$here/lock.sh" release "$folder8" >/dev/null
 
 # Merged MRs still run, with state=merged, and their own run keeps the saved
-# triage, so reuse and "go deeper" still work on them.
+# brief, so reuse and "go deeper" still work on them.
 gitlab_mr 8 "$head8" "$old_base" merged
 echo '[{"iid": 7}]' >"$FAKE_DIR/open-mrs.json"
 out=$(run_prepare "$clone" 8)
@@ -383,7 +383,7 @@ stage8=$(val "$out" stage)
 	--stage "$stage8" --folder "$folder8" >/dev/null
 "$here/save.sh" "$folder8" "$stage8" >/dev/null
 out=$(run_prepare "$clone" 8)
-expect_line "merged MR keeps its triage" "$out" "mode=reuse"
+expect_line "merged MR keeps its brief" "$out" "mode=reuse"
 "$here/lock.sh" release "$folder8" >/dev/null
 out=$(run_prepare "$clone" 8 --area shipping)
 expect_line "go deeper on a merged MR" "$out" "mode=deeper"
@@ -396,10 +396,10 @@ expect_line "gitlab threads error" "$out" "threads=unavailable"
 out=$(FAKE_THREADS_FAIL=partial run_prepare "$clone" 8)
 expect_line "gitlab threads cut short" "$out" "threads=unavailable"
 "$here/lock.sh" release "$folder8" >/dev/null
-expect_eq "no private fetch refs left" "$(git -C "$clone" for-each-ref refs/pr-triage)" ""
+expect_eq "no private fetch refs left" "$(git -C "$clone" for-each-ref refs/pr-brief)" ""
 
 # Bug path A: cleanup skips a locked folder whose MR closed, and removes an
-# unlocked one. MR 7 and 8 are no longer open; MR 9 is the one we triage.
+# unlocked one. MR 7 and 8 are no longer open; MR 9 is the one we brief.
 # MR 10 stands for a run of this session stopped with Ctrl-C: its lock is ours.
 head10=$(make_change team/app refs/merge-requests/10/head src/billing/charge.ts 'w')
 gitlab_mr 10 "$head10" "$old_base"
@@ -408,24 +408,24 @@ folder10=$(val "$(run_prepare "$clone" 10)" folder)
 echo '[{"iid": 9}]' >"$FAKE_DIR/open-mrs.json"
 head9=$(make_change team/app refs/merge-requests/9/head src/billing/charge.ts 'z')
 gitlab_mr 9 "$head9" "$old_base"
-PR_TRIAGE_OWNER_PID=$other "$here/lock.sh" take "$folder8" --step lanes >/dev/null
-mkdir -p "$data/pr-triage/gitlab.com/other/lib/3"
-printf 'platform=gitlab\nhost=gitlab.com\nrepo=other/lib\nnumber=3\nkind=mr\n' >"$data/pr-triage/gitlab.com/other/lib/3/mr.env"
-touch -t 202001010000 "$data/pr-triage/gitlab.com/other/lib/3/mr.env"
-mkdir -p "$data/pr-triage/gitlab.com/other/lib/4"
-printf 'platform=gitlab\nhost=gitlab.com\nrepo=other/lib\nnumber=4\nkind=mr\n' >"$data/pr-triage/gitlab.com/other/lib/4/mr.env"
+PR_BRIEF_OWNER_PID=$other "$here/lock.sh" take "$folder8" --step lanes >/dev/null
+mkdir -p "$data/pr-brief/gitlab.com/other/lib/3"
+printf 'platform=gitlab\nhost=gitlab.com\nrepo=other/lib\nnumber=3\nkind=mr\n' >"$data/pr-brief/gitlab.com/other/lib/3/mr.env"
+touch -t 202001010000 "$data/pr-brief/gitlab.com/other/lib/3/mr.env"
+mkdir -p "$data/pr-brief/gitlab.com/other/lib/4"
+printf 'platform=gitlab\nhost=gitlab.com\nrepo=other/lib\nnumber=4\nkind=mr\n' >"$data/pr-brief/gitlab.com/other/lib/4/mr.env"
 : >"$FAKE_DIR/calls.log"
 out=$(run_prepare "$clone" 9)
 expect_rc "cleanup run" $? 0 "$out"
 expect_file "cleanup skips the locked folder" "$folder8/worktree"
 expect_file "cleanup skips this session's own stopped run" "$folder10/worktree"
 expect_no_file "cleanup removes the unlocked closed MR" "$folder"
-expect_no_file "cleanup removes a folder idle for 7 days" "$data/pr-triage/gitlab.com/other/lib/3"
-expect_file "cleanup keeps a recent folder of another repo" "$data/pr-triage/gitlab.com/other/lib/4"
+expect_no_file "cleanup removes a folder idle for 7 days" "$data/pr-brief/gitlab.com/other/lib/3"
+expect_file "cleanup keeps a recent folder of another repo" "$data/pr-brief/gitlab.com/other/lib/4"
 expect_in "removed list" "$out" "gitlab.com/team/app/7"
 if grep -q "other%2Flib" "$FAKE_DIR/calls.log"; then bad "cleanup asked the API about another repo"; else ok; fi
 "$here/lock.sh" release "$(val "$out" folder)" >/dev/null
-PR_TRIAGE_OWNER_PID=$other "$here/lock.sh" release "$folder8" >/dev/null
+PR_BRIEF_OWNER_PID=$other "$here/lock.sh" release "$folder8" >/dev/null
 
 # A worktree made by another clone of the same repo is recreated from this one.
 clone2="$tmp/clone-gl-2"
@@ -558,7 +558,7 @@ expect_eq "lock free" "$("$here/lock.sh" status "$lf")" "lock=free"
 expect_eq "lock mine" "$("$here/lock.sh" status "$lf")" "lock=mine"
 "$here/lock.sh" step "$lf" teach >/dev/null
 expect_in "step recorded" "$(readlink "$lf/lock")" "step=teach"
-out=$(PR_TRIAGE_OWNER_PID=$other "$here/lock.sh" release "$lf")
+out=$(PR_BRIEF_OWNER_PID=$other "$here/lock.sh" release "$lf")
 expect_rc "release by another session" $? 4 "$out"
 "$here/lock.sh" release "$lf" >/dev/null
 expect_eq "released" "$("$here/lock.sh" status "$lf")" "lock=free"

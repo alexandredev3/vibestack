@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Get one PR (GitHub) or MR (GitLab) ready to triage. Read-only toward the
+# Get one PR (GitHub) or MR (GitLab) ready to brief. Read-only toward the
 # platform and toward the user's checkout: it reads the platform with GET
 # requests (plus one read-only GraphQL query on GitHub), fetches the head into
 # the clone's object store, and checks it out in the MR folder's own worktree
@@ -7,9 +7,9 @@
 #
 # Usage: prepare.sh --data DIR [--fresh] [--area AREA] [--unlock] [<number>|<url>]
 #   --data    the plugin data folder; MR folders live under
-#             DIR/pr-triage/<host>/<repo>/<number>/
-#   --fresh   run a full triage even when the head and base didn't move
-#   --area    get the saved triage ready for "go deeper" on AREA
+#             DIR/pr-brief/<host>/<repo>/<number>/
+#   --fresh   run a full brief even when the head and base didn't move
+#   --area    get the saved brief ready for "go deeper" on AREA
 #   --unlock  take the lock from a live session; ask the user first
 #   With no number or URL, it uses the PR/MR of the current branch. A number
 #   means a PR/MR of the `upstream` remote when there is one, else `origin`.
@@ -31,7 +31,7 @@
 # failed command; 2 gh/glab missing or not logged in (prints login=...);
 # 3 the PR/MR can't be resolved (no matching remote, not found, or the
 # current branch has none); 4 another live session holds the lock (prints
-# owner=...); 5 --area can't run (no saved triage, or the head moved).
+# owner=...); 5 --area can't run (no saved brief, or the head moved).
 set -u
 
 case "${1:-}" in
@@ -53,8 +53,8 @@ while [ $# -gt 0 ]; do
 	esac
 done
 [ -n "$data" ] || die "--data is required (see -h)"
-mkdir -p "$data/pr-triage" || die "cannot create $data/pr-triage"
-root=$(cd "$data/pr-triage" && pwd -P)
+mkdir -p "$data/pr-brief" || die "cannot create $data/pr-brief"
+root=$(cd "$data/pr-brief" && pwd -P)
 
 top=$(git rev-parse --show-toplevel 2>/dev/null) || die "run prepare.sh inside a clone of the repo" 3
 cd "$top" || exit 1
@@ -162,7 +162,7 @@ mkdir -p "$folder" || die "cannot create $folder"
 
 # ---------- lock ----------
 
-step=triage
+step=brief
 [ -n "$area" ] && step=deeper
 if ! lock_take "$folder" "$step" "$unlock"; then
 	echo "owner=$(lock_describe "$(lock_record "$folder")")"
@@ -215,7 +215,7 @@ while IFS= read -r envf; do
 	fi
 	[ $stale = 1 ] || continue
 	# This session's own folders are never cleaned: this run's MR, which may
-	# hold the triage to reuse, and any run of ours stopped with Ctrl-C.
+	# hold the brief to reuse, and any run of ours stopped with Ctrl-C.
 	[ "$(lock_state "$g")" = mine ] && continue
 	# Taking the lock skips a folder in use and stops a session from starting on it now.
 	lock_take "$g" cleanup 0 || continue
@@ -253,7 +253,7 @@ github) ref="refs/pull/$number/head" ;;
 gitlab) ref="refs/merge-requests/$number/head" ;;
 esac
 # A private ref, not FETCH_HEAD, which any other fetch in this clone rewrites.
-tmpref="refs/pr-triage/fetch-$$"
+tmpref="refs/pr-brief/fetch-$$"
 git_ro fetch --no-tags --quiet "$remote" "+$ref:$tmpref" 2>"$tmpd/fetch.err" ||
 	die "can't fetch $ref from $remote: $(head -c 300 "$tmpd/fetch.err")"
 head_sha=$(git rev-parse --verify --quiet "$tmpref^{commit}")
@@ -293,9 +293,9 @@ fi
 
 mode=full delta_from="" force_push="" commits_since=""
 if [ -n "$area" ]; then
-	[ -n "$previous" ] || die "there is no saved triage of $kind $number to go deeper on; run a triage first" 5
+	[ -n "$previous" ] || die "there is no saved brief of $kind $number to go deeper on; run a brief first" 5
 	[ "$saved_head" = "$head_sha" ] ||
-		die "the head moved since the saved triage (${saved_head:0:8} -> ${head_sha:0:8}); run a triage first" 5
+		die "the head moved since the saved brief (${saved_head:0:8} -> ${head_sha:0:8}); run a brief first" 5
 	mode=deeper
 elif [ -n "$previous" ] && [ $fresh = 0 ] && [ "$saved_head" = "$head_sha" ] && [ "$saved_base" = "$base_sha" ]; then
 	mode=reuse

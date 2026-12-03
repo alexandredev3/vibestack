@@ -1,12 +1,12 @@
 const sessionLabel = {
   idle: "Idle",
-  done: "Triage done",
+  done: "Brief done",
   reused: "Reused the saved report",
   refused: "Refused, MR moved on",
   preparing: "Fetching the MR head",
   analyzing: "Lanes analyzing",
   deeper: "Going deeper",
-  saving: "Saving the triage",
+  saving: "Saving the brief",
   followup: "Follow-up running",
 };
 
@@ -15,9 +15,9 @@ const folderLabel = (v) => {
   if (v.reportHead !== v.savedHead || v.reportBase !== v.savedBase)
     return "report.md and state.json disagree";
   if (v.savedHead === 0) return "Worktree only";
-  if (v.wt === 0) return "Saved triage, worktree gone";
-  if (v.savedHead === v.head && v.savedBase === v.base) return "Saved triage, current";
-  return "Saved triage, MR moved on";
+  if (v.wt === 0) return "Saved brief, worktree gone";
+  if (v.savedHead === v.head && v.savedBase === v.base) return "Saved brief, current";
+  return "Saved brief, MR moved on";
 };
 
 const lockLabel = (l) => (l === "free" ? "Free" : `Held by session ${l}`);
@@ -30,11 +30,11 @@ export const state = (v) => ({
 });
 
 const steps = {
-  YouRunTriage: "you run triage on this MR",
-  YouRunTriageOnAnotherMR: "you run triage on another MR (its cleanup runs)",
+  YouRunBrief: "you run the brief on this MR",
+  YouRunBriefOnAnotherMR: "you run the brief on another MR (its cleanup runs)",
   WorktreeMovesToHead: "the worktree moves to the MR head",
   LanesFinish: "the lanes finish",
-  TriageIsSaved: "the triage is saved",
+  BriefIsSaved: "the brief is saved",
   YouGoDeeper: "you ask to go deeper",
   YouStartAFollowUp: "you start blast-radius or teach",
   FollowUpEnds: "the follow-up ends",
@@ -48,4 +48,4 @@ const steps = {
   SevenDaysPass: "7 days pass untouched",
 };
 export const step = (action) => steps[action] ?? action;
-export const title = "pr-triage: one MR's folder, two sessions, with lock";
+export const title = "pr-brief: one MR's folder, two sessions, with lock";

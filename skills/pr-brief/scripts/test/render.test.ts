@@ -38,7 +38,7 @@ let mermaid: Mermaid;
 before(async () => {
   const dir = path.join(
     process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"),
-    "pr-triage",
+    "pr-brief",
     "test-mermaid-11.16.0",
   );
   if (!fs.existsSync(path.join(dir, "node_modules", "mermaid")))
@@ -201,14 +201,14 @@ test("the report has every section in order, and chat has no Mermaid", () => {
     assert.ok(i > at, `${h} is missing or out of order`);
     at = i;
   }
-  assert.match(built.md, /Partial triage: 1 area not analyzed/);
+  assert.match(built.md, /Partial brief: 1 area not analyzed/);
   assert.match(built.md, /Open threads \(1\):\n- review-bot: Missing index \(u1\)/);
   assert.match(built.md, /Already raised: https:\/\/gitlab.com/);
   assert.match(built.md, /```mermaid\nsequenceDiagram/);
   assert.doesNotMatch(built.chat, /```mermaid/);
   assert.match(built.chat, /_Diagram: .* \(in report.html\)\._/);
   assert.match(built.chat, /Full report with diagrams: \/data\/current\/report.html/);
-  assert.doesNotMatch(built.md, /Since last triage/);
+  assert.doesNotMatch(built.md, /Since last brief/);
   assert.equal((built.state.size as { label: string }).label, "S");
 });
 
@@ -227,7 +227,7 @@ test("a moved head adds the delta block with thread changes", () => {
     htmlPath: "x",
     now: new Date(),
   });
-  assert.match(built.md, /## Since last triage \(2 commits, no force-push\)\n- Gone: shipping route excluded\n- New: retry loop has no max\n- Threads: 1 resolved, 1 new/);
+  assert.match(built.md, /## Since last brief \(2 commits, no force-push\)\n- Gone: shipping route excluded\n- New: retry loop has no max\n- Threads: 1 resolved, 1 new/);
 });
 
 test("a title can't fill the report's placeholder", () => {
@@ -254,7 +254,7 @@ test("go deeper folds an area into the impact and marks it analyzed", () => {
 });
 
 test("the page drops remote images and styles that quoted PR text could carry", async () => {
-  const dir = path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "pr-triage", "test-page");
+  const dir = path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "pr-brief", "test-page");
   if (!fs.existsSync(path.join(dir, "node_modules", "dompurify")))
     execFileSync("npm", ["install", "--prefix", dir, "--no-audit", "--no-fund", "--save-exact", "marked@15.0.12", "dompurify@3.2.6", "jsdom@26.1.0"], {
       stdio: ["ignore", "pipe", "pipe"],

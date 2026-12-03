@@ -1,5 +1,5 @@
 {
-  "name": "@vibestack/pr-triage",
+  "name": "@vibestack/pr-brief",
   "private": true,
   "type": "module",
   "scripts": {

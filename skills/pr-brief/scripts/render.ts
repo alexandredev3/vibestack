@@ -1,4 +1,4 @@
-// Turn the lanes' JSON into the triage report: report.md with Mermaid
+// Turn the lanes' JSON into the brief report: report.md with Mermaid
 // diagrams, chat.md with one-line diagram summaries, report.html, and
 // state.json. Every diagram is built here, with escaped labels, so a model
 // never writes Mermaid by hand.
@@ -9,7 +9,7 @@
 //   report --inputs DIR --lanes DIR --stage DIR --folder DIR [--previous DIR]
 //       inputs holds meta.env, numstat.z and threads.json from prepare.sh.
 //       lanes holds intent.json, impact.json and parent.json.
-//       previous is the last saved triage (the MR folder's current/).
+//       previous is the last saved brief (the MR folder's current/).
 //       Writes report.md, chat.md, report.html, state.json and copies of the
 //       inputs it used into stage.
 //   merge-area --impact FILE --area FILE --out FILE
@@ -432,7 +432,7 @@ export function build(opts: {
         meta.web_url,
         `head ${code(short(meta.head_sha))}`,
         `base ${code(short(meta.base_sha))}`,
-        `triaged ${opts.now.toISOString().slice(0, 16).replace("T", " ")} UTC`,
+        `briefed ${opts.now.toISOString().slice(0, 16).replace("T", " ")} UTC`,
       ]
         .filter(Boolean)
         .join(" · "),
@@ -442,7 +442,7 @@ export function build(opts: {
     push(text(`> This ${meta.kind === "mr" ? "MR" : "PR"} is already ${meta.state}.`));
   if (meta.draft === "yes") push(text("> Draft."));
   const notAnalyzed = impact.areas.filter((a) => !a.analyzed);
-  if (notAnalyzed.length) push(text(`> Partial triage: ${plural(notAnalyzed.length, "area")} not analyzed. See "Not analyzed".`));
+  if (notAnalyzed.length) push(text(`> Partial brief: ${plural(notAnalyzed.length, "area")} not analyzed. See "Not analyzed".`));
 
   if (meta.delta_from) {
     const head =
@@ -451,7 +451,7 @@ export function build(opts: {
         : meta.commits_since
           ? `${plural(Number(meta.commits_since), "commit")}, no force-push`
           : "head moved";
-    const lines = [`## Since last triage (${head})`];
+    const lines = [`## Since last brief (${head})`];
     for (const g of parent.delta?.gone ?? []) lines.push(`- Gone: ${g}`);
     for (const n of parent.delta?.new ?? []) lines.push(`- New: ${n}`);
     if (opts.previousThreads) {
@@ -544,7 +544,7 @@ export function build(opts: {
     base_sha: meta.base_sha,
     target_branch: meta.target_branch,
     target_sha: meta.target_sha,
-    triaged_at: opts.now.toISOString(),
+    briefed_at: opts.now.toISOString(),
     size: { label: size.label, lines: size.lines, areas: size.areas },
     risk: parent.risk,
     analyzed: impact.areas.filter((a) => a.analyzed).map((a) => a.id),

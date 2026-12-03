@@ -25,5 +25,5 @@ fi
 if [ "$(version deno)" -ge 2000000 ]; then
   exec deno run --quiet --no-prompt --allow-read --allow-write --allow-env "$entry" "$@"
 fi
-echo "pr-triage needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later." >&2
+echo "pr-brief needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later." >&2
 exit 127

@@ -16,7 +16,7 @@ lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 owner_pid() {
-	if [ -n "${PR_TRIAGE_OWNER_PID:-}" ]; then echo "$PR_TRIAGE_OWNER_PID"; return; fi
+	if [ -n "${PR_BRIEF_OWNER_PID:-}" ]; then echo "$PR_BRIEF_OWNER_PID"; return; fi
 	if [ -n "${CLAUDE_PID:-}" ]; then echo "$CLAUDE_PID"; return; fi
 	local p=$$ comm
 	while [ -n "$p" ] && [ "$p" -gt 1 ] 2>/dev/null; do

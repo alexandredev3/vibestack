@@ -5,8 +5,8 @@
 | Section | Source |
 |---|---|
 | Header: the PR/MR, its link, head and base SHAs, the time | `meta.env` |
-| Notes: merged or closed, draft, partial triage | `meta.env`, `impact.json` |
-| Since last triage (only when the head moved) | `parent.delta`, `meta.env`, threads |
+| Notes: merged or closed, draft, partial brief | `meta.env`, `impact.json` |
+| Since last brief (only when the head moved) | `parent.delta`, `meta.env`, threads |
 | TL;DR, the size and risk tag, the size chart | `parent.tldr`, `parent.risk`, `numstat.z` |
 | Why | `intent.json` |
 | What changes, with its diagram | `impact.summary`, `impact.changes` |

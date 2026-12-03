@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Take, check, or release the lock on one MR folder. Triage, "go deeper" and
+# Take, check, or release the lock on one MR folder. A brief, "go deeper" and
 # follow-ups (blast-radius, teach) each hold it while they run, so a cleanup
 # or a second session can't change the folder under them.
 #
