@@ -93,7 +93,7 @@ With `mode=full`:
    - the impact lane: `${CLAUDE_SKILL_DIR}/references/impact-lane.md`, writing `<inputs>/lanes/impact.json`
 3. **Check the lanes.** Run `"S/node-ts" "S/render.ts" check intent|impact <file>` on each output. A lane that returns no file, or a file that still fails the check, gets one fresh subagent with the same brief. If that one fails too, release the lock and stop, naming the lane. Then run `git -C <worktree> status --porcelain`. Output there means a lane wrote files. Restore the worktree with `git -C <worktree> checkout -- . && git -C <worktree> clean -fd`, and say so in the reply.
 4. **Your part.** Read `<inputs>/diff.patch`, both lane files, and with `delta_from` set, `<previous>/impact.json` and `<inputs>/range-diff.txt`. Write `<inputs>/lanes/parent.json` as `${CLAUDE_SKILL_DIR}/references/report-format.md` describes: the TL;DR, the risk level, the tech debt, where to look, questions for the author, and the delta. Check it with `render.ts check parent`.
-5. **Humanize.** Run the **humanizer** skill in embedded mode over every prose field of the three files. Keep code, paths, links and identifiers exactly as they are. Check all three files again.
+5. **Humanize.** Run the **humanizer** skill in embedded mode over every prose field of the three files. Keep code, paths, links and identifiers exactly as they are, and keep every list a list of short bullets. Check all three files again.
 6. **Render and save.**
    ```
    "S/lock.sh" step <folder> saving
@@ -116,7 +116,7 @@ The user says "go deeper on `<area>`" after a brief, or runs `--area <area>`. Ma
 
 ## 6. Show the result
 
-- Print `<folder>/current/chat.md` as it is. It has every section, with one line in place of each diagram.
+- Print `<folder>/current/chat.md` as it is. It has every section, with one line in place of each diagram and one for the sources.
 - Open `<folder>/current/report.html` in the browser: `open` on macOS, `xdg-open` on Linux. Elsewhere, print the path.
 - With `--publish`, publish `<folder>/current/report.html` with the Artifact tool, following that tool's own instructions. If `<folder>/artifact-url` exists, pass that URL so the same artifact updates in place. Write the URL it returns to `<folder>/artifact-url`. If the Artifact tool isn't available, say so in one line. The local page stays either way. Never delete an artifact; the user does that.
 

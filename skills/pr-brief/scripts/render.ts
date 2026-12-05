@@ -5,7 +5,9 @@
 //
 // Usage: node-ts render.ts <command> [args...]
 //   check <intent|impact|parent|area> <file.json>
-//       Print each schema error. Exit 1 when there is one.
+//       Print each schema error, including bullets over their word limit.
+//       Exit 1 when there is one. report and merge-area check only the shape,
+//       so a brief saved before the limits still renders.
 //   report --inputs DIR --lanes DIR --stage DIR --folder DIR [--previous DIR]
 //       inputs holds meta.env, numstat.z and threads.json from prepare.sh.
 //       lanes holds intent.json, impact.json and parent.json.
@@ -25,6 +27,9 @@ export type Status = "added" | "modified" | "deleted" | "context";
 export type GNode = { id: string; label: string; status?: Status; risk?: Level | "none"; area?: string };
 export type GEdge = { from: string; to: string; change?: "added" | "removed" | "kept"; label?: string };
 export type Graph = { nodes: GNode[]; edges: GEdge[] };
+/** Short bullets. A brief saved before bullets holds one string here, which renders as one bullet. */
+export type Points = string[] | string;
+export const points = (v: Points | undefined): string[] => (v === undefined ? [] : typeof v === "string" ? [v] : v);
 export type Flow = {
   participants: { id: string; label: string }[];
   steps: { from: string; to: string; text: string; fails?: boolean }[];
@@ -32,7 +37,8 @@ export type Flow = {
 export type Risk = {
   id: string;
   title: string;
-  detail: string;
+  detail: Points;
+  check?: string;
   where: string;
   severity: Level;
   confidence: Level;
@@ -42,20 +48,21 @@ export type Risk = {
   flow?: Flow;
 };
 export type Area = { id: string; label: string; paths: string[]; analyzed: boolean };
+export type Source = { label: string; url?: string; read: boolean; note?: string };
 export type Intent = {
-  why: string;
+  why: Points;
   gaps?: string[];
-  sources?: { label: string; url?: string; read: boolean; note?: string }[];
+  sources?: Source[];
 };
 export type Impact = {
-  summary: string;
+  summary: Points;
   areas: Area[];
   changes: Graph;
-  impact: Graph & { text: string };
+  impact: Graph & { text: Points };
   risks: Risk[];
 };
 export type Parent = {
-  tldr: string;
+  tldr: Points;
   risk: { level: Level; reason: string };
   debt: { text: string; where?: string }[];
   look_first: { where: string; why: string }[];
@@ -64,9 +71,9 @@ export type Parent = {
 };
 export type Deeper = {
   area: string;
-  summary: string;
+  summary: Points;
   changes: Graph;
-  impact: Graph & { text?: string };
+  impact: Graph & { text?: Points };
   risks: Risk[];
 };
 export type Thread = {
@@ -94,6 +101,34 @@ const isStr = (v: unknown) => typeof v === "string" && v.trim() !== "";
 const strList = (e: Errors, at: string, v: unknown) => {
   need(e, at, Array.isArray(v) && v.every((x) => typeof x === "string"), "must be a list of strings");
 };
+
+/** Word limits that keep the report scannable. `check` enforces them; rendering doesn't. */
+export const LIMITS = { bullet: 35, title: 14, phrase: 15 };
+const wordCount = (s: string) => s.trim().split(/\s+/).length;
+const capWords = (e: Errors, at: string, v: unknown, max: number) => {
+  if (typeof v === "string" && wordCount(v) > max) e.push(`${at}: ${wordCount(v)} words, over the ${max}-word limit`);
+};
+
+/**
+ * A bullet list. Strict mode wants a list with at most `most` short bullets.
+ * Otherwise one string, from a brief saved before bullets, passes too.
+ */
+function checkPoints(e: Errors, at: string, v: unknown, strict: boolean, most: number) {
+  if (!strict && isStr(v)) return;
+  if (!Array.isArray(v) || v.length === 0 || !v.every(isStr))
+    return void e.push(`${at}: must be a non-empty list of strings, one short bullet each`);
+  if (!strict) return;
+  if (v.length > most) e.push(`${at}: ${v.length} bullets, over the limit of ${most}`);
+  v.forEach((s, i) => capWords(e, `${at}[${i}]`, s, LIMITS.bullet));
+}
+
+/** A list that may be empty, such as gaps or questions. Strict mode wants short items, and at most `most` of them. */
+function checkList(e: Errors, at: string, v: unknown, strict: boolean, most = Infinity) {
+  strList(e, at, v);
+  if (!strict || !Array.isArray(v)) return;
+  if (v.length > most) e.push(`${at}: ${v.length} items, over the limit of ${most}`);
+  v.forEach((s, i) => capWords(e, `${at}[${i}]`, s, LIMITS.bullet));
+}
 
 function checkGraph(e: Errors, at: string, g: unknown, kind: "changes" | "impact") {
   if (!isObj(g)) return void e.push(`${at}: must be an object with nodes and edges`);
@@ -123,13 +158,19 @@ function checkGraph(e: Errors, at: string, g: unknown, kind: "changes" | "impact
     });
 }
 
-function checkRisks(e: Errors, at: string, v: unknown) {
+function checkRisks(e: Errors, at: string, v: unknown, strict: boolean) {
   if (!Array.isArray(v)) return void e.push(`${at}: must be a list`);
   const ids = new Set<string>();
   v.forEach((r, i) => {
     const a = `${at}[${i}]`;
     if (!isObj(r)) return void e.push(`${a}: must be an object`);
-    for (const k of ["id", "title", "detail", "where"]) need(e, a, isStr(r[k]), `${k} must be a non-empty string`);
+    for (const k of ["id", "title", "where"]) need(e, a, isStr(r[k]), `${k} must be a non-empty string`);
+    checkPoints(e, `${a}.detail`, r.detail, strict, 4);
+    if (strict) capWords(e, `${a}.title`, r.title, LIMITS.title);
+    if (r.check !== undefined) {
+      need(e, a, isStr(r.check), "check must be a non-empty string");
+      if (strict) capWords(e, `${a}.check`, r.check, LIMITS.bullet);
+    }
     need(e, a, LEVELS.includes(r.severity as string), "severity must be high, medium or low");
     need(e, a, LEVELS.includes(r.confidence as string), "confidence must be high, medium or low");
     need(e, a, typeof r.verified === "boolean", "verified must be true or false");
@@ -157,21 +198,22 @@ function checkRisks(e: Errors, at: string, v: unknown) {
   });
 }
 
-export function check(kind: string, v: unknown): Errors {
+export function check(kind: string, v: unknown, strict = true): Errors {
   const e: Errors = [];
   if (!isObj(v)) return [`${kind}: must be a JSON object`];
   if (kind === "intent") {
-    need(e, "why", isStr(v.why), "must be a non-empty string");
-    if (v.gaps !== undefined) strList(e, "gaps", v.gaps);
+    checkPoints(e, "why", v.why, strict, 4);
+    if (v.gaps !== undefined) checkList(e, "gaps", v.gaps, strict, 5);
     if (v.sources !== undefined) {
       if (!Array.isArray(v.sources)) e.push("sources: must be a list");
       else
         v.sources.forEach((s, i) => {
           need(e, `sources[${i}]`, isObj(s) && isStr(s.label) && typeof s.read === "boolean", "needs label and read");
+          if (strict && isObj(s)) capWords(e, `sources[${i}].note`, s.note, LIMITS.phrase);
         });
     }
   } else if (kind === "impact") {
-    need(e, "summary", isStr(v.summary), "must be a non-empty string");
+    checkPoints(e, "summary", v.summary, strict, 6);
     if (!Array.isArray(v.areas) || v.areas.length === 0) e.push("areas: must be a non-empty list");
     else
       v.areas.forEach((a, i) => {
@@ -183,29 +225,41 @@ export function check(kind: string, v: unknown): Errors {
       });
     checkGraph(e, "changes", v.changes, "changes");
     checkGraph(e, "impact", v.impact, "impact");
-    if (isObj(v.impact)) need(e, "impact.text", isStr(v.impact.text), "must be a non-empty string");
-    checkRisks(e, "risks", v.risks);
+    if (isObj(v.impact)) checkPoints(e, "impact.text", v.impact.text, strict, 6);
+    checkRisks(e, "risks", v.risks, strict);
   } else if (kind === "parent") {
-    need(e, "tldr", isStr(v.tldr), "must be a non-empty string");
+    checkPoints(e, "tldr", v.tldr, strict, 3);
     need(e, "risk", isObj(v.risk) && LEVELS.includes(v.risk.level as string) && isStr(v.risk.reason), "needs level (high, medium, low) and reason");
+    if (strict && isObj(v.risk)) capWords(e, "risk.reason", v.risk.reason, LIMITS.phrase);
     if (!Array.isArray(v.debt)) e.push("debt: must be a list");
-    else v.debt.forEach((d, i) => need(e, `debt[${i}]`, isObj(d) && isStr(d.text), "needs text"));
+    else
+      v.debt.forEach((d, i) => {
+        need(e, `debt[${i}]`, isObj(d) && isStr(d.text), "needs text");
+        if (strict && isObj(d)) capWords(e, `debt[${i}].text`, d.text, LIMITS.bullet);
+      });
     if (!Array.isArray(v.look_first)) e.push("look_first: must be a list");
-    else v.look_first.forEach((d, i) => need(e, `look_first[${i}]`, isObj(d) && isStr(d.where) && isStr(d.why), "needs where and why"));
-    strList(e, "questions", v.questions);
+    else {
+      if (strict && v.look_first.length > 5) e.push(`look_first: ${v.look_first.length} places, over the limit of 5`);
+      v.look_first.forEach((d, i) => {
+        need(e, `look_first[${i}]`, isObj(d) && isStr(d.where) && isStr(d.why), "needs where and why");
+        if (strict && isObj(d)) capWords(e, `look_first[${i}].why`, d.why, LIMITS.bullet);
+      });
+    }
+    checkList(e, "questions", v.questions, strict, 5);
     if (v.delta !== undefined) {
       if (!isObj(v.delta)) e.push("delta: must be an object");
       else {
-        strList(e, "delta.gone", v.delta.gone);
-        strList(e, "delta.new", v.delta.new);
+        checkList(e, "delta.gone", v.delta.gone, strict);
+        checkList(e, "delta.new", v.delta.new, strict);
       }
     }
   } else if (kind === "area") {
     need(e, "area", isStr(v.area), "must name the area id");
-    need(e, "summary", isStr(v.summary), "must be a non-empty string");
+    checkPoints(e, "summary", v.summary, strict, 6);
     checkGraph(e, "changes", v.changes, "changes");
     checkGraph(e, "impact", v.impact, "impact");
-    checkRisks(e, "risks", v.risks);
+    if (isObj(v.impact) && v.impact.text !== undefined) checkPoints(e, "impact.text", v.impact.text, strict, 6);
+    checkRisks(e, "risks", v.risks, strict);
   } else e.push(`unknown kind ${kind}: use intent, impact, parent or area`);
   return e;
 }
@@ -283,20 +337,6 @@ export function flowChart(f: Flow): string | null {
     lines.push(`  ${a}${s.fails ? "-x" : "->>"}${b}: ${seqEnt(s.text)}`);
   }
   return lines.join("\n");
-}
-
-const axisLabel = (s: string) => `"${clip(s, 30).replace(/["\\]/g, "'").replace(/%/g, " pct") || "?"}"`;
-
-export function sizeChart(rows: { label: string; lines: number }[]): string | null {
-  if (rows.length < 3) return null;
-  const top = rows.slice(0, 12);
-  return [
-    "xychart-beta",
-    '  title "Lines changed per area"',
-    `  x-axis [${top.map((r) => axisLabel(r.label)).join(", ")}]`,
-    '  y-axis "Lines"',
-    `  bar [${top.map((r) => r.lines).join(", ")}]`,
-  ].join("\n");
 }
 
 // ---------- size ----------
@@ -392,6 +432,27 @@ const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
 
 type Section = { md: string; chat: string };
 const text = (s: string): Section => ({ md: s, chat: s });
+const list = (items: string[]) => items.map((s) => `- ${s}`).join("\n");
+/** Text for one table cell: one line, with its pipes escaped so the row keeps its columns. */
+const cell = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/\|/g, "\\|");
+/**
+ * Lines per area as ranked rows: name, figure, and a text bar scaled to the
+ * largest area. It reads the same in chat and on the page, where long area
+ * names would collide on a chart's axis. Areas past the twelfth fold into one row.
+ */
+export function sizeTable(rows: { label: string; lines: number }[]): string | null {
+  if (rows.length < 3) return null;
+  const top = rows.slice(0, 12);
+  const rest = rows.slice(12);
+  if (rest.length) top.push({ label: `Other (${plural(rest.length, "area")})`, lines: rest.reduce((n, r) => n + r.lines, 0) });
+  const most = Math.max(...top.map((r) => r.lines), 1);
+  const bar = (n: number) => {
+    const eighths = Math.max(1, Math.round((n / most) * 20 * 8));
+    return "█".repeat(Math.floor(eighths / 8)) + (eighths % 8 ? "▏▎▍▌▋▊▉"[(eighths % 8) - 1] : "");
+  };
+  return ["| Area | Lines | |", "|---|--:|---|", ...top.map((r) => `| ${cell(r.label) || "?"} | ${r.lines} | ${bar(r.lines)} |`)].join("\n");
+}
+
 const diagram = (mermaid: string | null, summary: string): Section | null =>
   mermaid ? { md: `\`\`\`mermaid\n${mermaid}\n\`\`\``, chat: `_Diagram: ${summary} (in report.html)._` } : null;
 
@@ -403,6 +464,21 @@ function graphSummary(g: Graph, what: string) {
   }
   const parts = [...counts.entries()].map(([k, n]) => `${n} ${k}`);
   return `${plural(g.nodes.length, what)} (${parts.join(", ")})`;
+}
+
+/** The sources fold away in the page. Chat gets one line that still names what wasn't read. */
+function sources(all: Source[]): Section {
+  const unread = all.filter((s) => !s.read);
+  const head = `Sources: ${all.length - unread.length} read${unread.length ? `, ${unread.length} not read` : ""}`;
+  const items = all.map((s) => {
+    const label = s.url ? `[${s.label}](<${s.url}>)` : s.label;
+    return `${label}${s.read ? "" : " (not read)"}${s.note ? `: ${s.note}` : ""}`;
+  });
+  const missing = unread.map((s) => (s.note ? `${s.label} (${s.note})` : s.label)).join("; ");
+  return {
+    md: `<details>\n<summary>${head}</summary>\n\n${list(items)}\n\n</details>`,
+    chat: `${head}${missing ? `. Not read: ${missing}` : ""}. The full list is in report.html.`,
+  };
 }
 
 export type Built = { md: string; chat: string; state: Record<string, unknown> };
@@ -465,39 +541,36 @@ export function build(opts: {
   }
 
   const tag = `Size ${size.label} (${plural(size.lines, "line")}, ${plural(size.areas, "area")}) · Risk ${parent.risk.level}: ${parent.risk.reason}`;
-  push(text(`## TL;DR\n${parent.tldr}\n\n${code(tag)}`));
-  push(diagram(sizeChart(size.rows), `lines changed per area, largest ${size.rows[0]?.label ?? ""}`));
+  push(text(`## TL;DR\n${code(tag)}\n\n${list(points(parent.tldr))}`));
+  const sizes = sizeTable(size.rows);
+  if (sizes) push(text(sizes));
 
-  const why = [`## Why\n${intent.why}`];
-  if (intent.gaps?.length) why.push(`Gaps between the intent and the diff:\n${intent.gaps.map((g) => `- ${g}`).join("\n")}`);
-  if (intent.sources?.length)
-    why.push(
-      `Sources:\n${intent.sources
-        .map((s) => {
-          const label = s.url ? `[${s.label}](${s.url})` : s.label;
-          return `- ${label}${s.read ? "" : " (not read)"}${s.note ? `: ${s.note}` : ""}`;
-        })
-        .join("\n")}`,
-    );
+  const why = [`## Why\n${list(points(intent.why))}`];
+  if (intent.gaps?.length) why.push(`### Gaps between the intent and the diff\n${list(intent.gaps)}`);
   push(text(why.join("\n\n")));
+  if (intent.sources?.length) push(sources(intent.sources));
 
-  push(text(`## What changes\n${impact.summary}`));
+  push(text(`## What changes\n${list(points(impact.summary))}`));
   push(diagram(changesChart(impact.changes), graphSummary(impact.changes, "module")));
 
-  push(text(`## Impact\n${impact.impact.text}`));
+  push(text(`## Impact\n${list(points(impact.impact.text))}`));
   const changed = new Set(impact.changes.nodes.filter((n) => n.status !== "context").map((n) => n.id));
   push(diagram(impactChart(impact.impact, changed), graphSummary(impact.impact, "node")));
 
   const risks = [...impact.risks].sort((a, b) => LEVELS.indexOf(a.severity) - LEVELS.indexOf(b.severity));
   if (risks.length === 0) push(text("## Where it could break\nNo risk found beyond the diff."));
   else {
-    push(text("## Where it could break"));
-    for (const r of risks) {
+    const rows = risks.map(
+      (r, i) => `| ${i + 1} | ${cell(r.title)} | ${r.severity} | ${r.confidence}${r.verified ? ", verified" : ""} |`,
+    );
+    push(text(["## Where it could break", "| # | Risk | Severity | Confidence |", "|---|---|---|---|", ...rows].join("\n")));
+    risks.forEach((r, i) => {
       const facts = [code(r.where), `severity ${r.severity}`, `confidence ${r.confidence}`, r.verified ? "verified" : "unverified"];
-      const raised = r.already_raised ? ` Already raised: ${r.already_raised}` : "";
-      push(text(`- **${r.title}** (${facts.join(", ")}). ${r.detail}${raised}`));
+      if (r.already_raised) facts.push(`[already raised](<${r.already_raised}>)`);
+      const body = [...points(r.detail), ...(r.check ? [`To check: ${r.check}`] : [])];
+      push(text(`### ${i + 1}. ${r.title}\n${facts.join(" · ")}\n\n${list(body)}`));
       if (r.severity === "high" && r.flow) push(diagram(flowChart(r.flow), `the failing path for "${clip(r.title, 50)}"`));
-    }
+    });
   }
 
   push(
@@ -509,16 +582,14 @@ export function build(opts: {
   );
 
   const look = ["## Where to look"];
-  for (const l of parent.look_first) look.push(`- ${code(l.where)}: ${l.why}`);
+  if (parent.look_first.length) look.push(list(parent.look_first.map((l) => `${code(l.where)}: ${l.why}`)));
   const open = threads.filter((t) => t.resolvable && !t.resolved);
-  if (meta.threads === "unavailable") look.push("", "The review threads couldn't be read in this run.");
-  else if (open.length) {
-    look.push("", `Open threads (${open.length}):`);
-    for (const t of open) look.push(`- ${t.author}: ${t.summary}${t.url ? ` (${t.url})` : ""}`);
-  }
-  if (meta.threads_truncated === "yes") look.push("", "Only the first page of threads was read; the PR has more.");
-  if (parent.questions.length) look.push("", "Questions for the author:", ...parent.questions.map((q) => `- ${q}`));
-  push(text(look.join("\n")));
+  if (meta.threads === "unavailable") look.push("The review threads couldn't be read in this run.");
+  else if (open.length)
+    look.push(`### Open threads (${open.length})\n${list(open.map((t) => `${t.author}: ${t.summary}${t.url ? ` (${t.url})` : ""}`))}`);
+  if (meta.threads_truncated === "yes") look.push("Only the first page of threads was read; the PR has more.");
+  if (parent.questions.length) look.push(`### Questions for the author\n${list(parent.questions)}`);
+  push(text(look.join("\n\n")));
 
   if (notAnalyzed.length)
     push(
@@ -581,12 +652,12 @@ export function mergeArea(impact: Impact, deeper: Deeper): Impact {
   ];
   return {
     ...impact,
-    summary: `${impact.summary}\n\n${area.label}: ${deeper.summary}`,
+    summary: [...points(impact.summary), ...points(deeper.summary).map((s) => `${area.label}: ${s}`)],
     areas: impact.areas.map((a) => (a.id === deeper.area ? { ...a, analyzed: true } : a)),
     changes: mergeGraph(impact.changes, deeper.changes),
     impact: {
       ...mergeGraph(impact.impact, deeper.impact),
-      text: deeper.impact.text ? `${impact.impact.text}\n\n${deeper.impact.text}` : impact.impact.text,
+      text: [...points(impact.impact.text), ...points(deeper.impact.text)],
     },
     risks,
   };
@@ -620,9 +691,10 @@ const readJson = <T>(file: string): T => {
   }
 };
 
+/** Shape only: the lanes already passed the strict check, and a saved brief may predate it. */
 const checked = <T>(kind: string, file: string): T => {
   const v = readJson<T>(file);
-  const errors = check(kind, v);
+  const errors = check(kind, v, false);
   if (errors.length) fail(`${file} does not match the ${kind} schema:\n  ${errors.join("\n  ")}`);
   return v;
 };

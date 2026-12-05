@@ -34,8 +34,29 @@
   blockquote { margin: 12px 0; padding: 4px 12px; border-left: 3px solid var(--quote); color: var(--muted); }
   ul { padding-left: 1.3em; }
   li { margin: 4px 0; }
-  .diagram { margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; background: var(--surface); }
+  h3 { font-size: 1rem; margin: 1.6em 0 0.4em; }
+  table { border-collapse: collapse; margin: 12px 0; }
+  th, td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; vertical-align: top; overflow-wrap: break-word; }
+  th[align="right"], td[align="right"] { text-align: right; font-variant-numeric: tabular-nums; }
+  td.bar { width: 35%; vertical-align: middle; }
+  td.bar span { display: block; height: 10px; min-width: 2px; background: var(--accent); border-radius: 0 4px 4px 0; }
+  th { background: var(--surface); }
+  details { margin: 12px 0; }
+  summary { cursor: pointer; color: var(--muted); }
+  button { font: inherit; font-size: 0.85rem; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover { border-color: var(--accent); }
+  .diagram { position: relative; margin: 16px 0; padding: 12px; border: 1px solid var(--line); border-radius: 6px; overflow-x: auto; background: var(--surface); }
   .diagram svg { max-width: 100%; height: auto; }
+  .diagram.zoomable { cursor: zoom-in; padding-top: 48px; }
+  .diagram .zoom { position: absolute; top: 8px; right: 8px; }
+  #viewer { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--fg); }
+  #viewer[open] { display: flex; flex-direction: column; }
+  #viewer::backdrop { background: rgba(0, 0, 0, 0.5); }
+  .viewer-bar { display: flex; gap: 8px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  .viewer-hint { margin-right: auto; color: var(--muted); font-size: 0.85rem; }
+  .viewer-stage { flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; background: var(--surface); }
+  .viewer-stage.dragging { cursor: grabbing; }
+  .viewer-stage svg { display: block; width: 100%; height: 100%; }
   .error { color: #c92a2a; }
   footer { max-width: 920px; margin: 0 auto; padding: 0 16px 32px; color: var(--muted); font-size: 0.85rem; }
 </style>
@@ -43,6 +64,16 @@
 <body>
 <main id="report"><p>Loading the report. Drawing the diagrams needs a network connection.</p></main>
 <footer>Made by /vibestack:pr-brief. Read-only: nothing was posted to the merge request.</footer>
+<dialog id="viewer" aria-label="Diagram">
+  <div class="viewer-bar">
+    <span class="viewer-hint">Scroll or pinch to zoom, drag to move. Esc closes.</span>
+    <button type="button" data-act="in" aria-label="Zoom in">+</button>
+    <button type="button" data-act="out" aria-label="Zoom out">&minus;</button>
+    <button type="button" data-act="fit">Fit</button>
+    <button type="button" data-act="close">Close</button>
+  </div>
+  <div class="viewer-stage"></div>
+</dialog>
 <script type="application/json" id="report-md">{{REPORT_JSON}}</script>
 <script src="https://cdn.jsdelivr.net/npm/marked@15.0.12/lib/marked.umd.js" integrity="sha384-fGlgqlm/GUgiVEyV6lvBJbxjprBPT1g0VoE9o/FjCWntEwOQYGqANQdFeFlqbObP" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.6/dist/purify.min.js" integrity="sha384-JEyTNhjM6R1ElGoJns4U2Ln4ofPcqzSsynQkmEc/KGy6336qAZl70tDLufbkla+3" crossorigin="anonymous"></script>
@@ -62,6 +93,20 @@
   root.innerHTML = window.DOMPurify.sanitize(dirty, {
     FORBID_TAGS: ["img", "picture", "source", "video", "audio", "track", "iframe", "object", "embed", "style", "link", "form", "input", "svg", "math"],
     FORBID_ATTR: ["style", "srcset", "background", "poster"],
+  });
+  // The size table draws its bars with block characters, which read fine in
+  // chat. Here each becomes a real bar: U+2588 is 8 eighths, U+258F is 1, and
+  // a full bar is 20 characters. The Lines column already gives the figure.
+  root.querySelectorAll("td").forEach(function (td) {
+    var t = td.textContent;
+    if (!/^[\u2588-\u258F]+$/.test(t)) return;
+    var eighths = 0;
+    for (var i = 0; i < t.length; i++) eighths += 0x2590 - t.charCodeAt(i);
+    var bar = document.createElement("span");
+    bar.style.width = Math.min(100, (eighths / 160) * 100) + "%";
+    bar.setAttribute("aria-hidden", "true");
+    td.className = "bar";
+    td.replaceChildren(bar);
   });
   root.querySelectorAll("a[href]").forEach(function (a) {
     a.setAttribute("target", "_blank");
@@ -84,7 +129,172 @@
     p.className = "error";
     p.textContent = "A diagram failed to draw: " + err;
     root.appendChild(p);
+  }).then(function () {
+    zoomable(root.querySelectorAll(".diagram.mermaid"));
   });
+
+  // The page squeezes a wide diagram into the column. The viewer shows it full
+  // screen and zooms by changing the SVG's viewBox, so text stays sharp.
+  function zoomable(divs) {
+    var viewer = document.getElementById("viewer");
+    var stage = viewer.querySelector(".viewer-stage");
+    if (!viewer.showModal) return;
+    var now = null;
+    var ATTRS = ["width", "height", "style", "viewBox", "preserveAspectRatio"];
+
+    // The view is a center and a scale in SVG units per screen pixel, so a resize keeps both.
+    function box() { return stage.getBoundingClientRect(); }
+    function fitUnit() {
+      var r = box(), b = now.base;
+      return Math.max(b.w / r.width, b.h / r.height) * 1.05;
+    }
+    function draw() {
+      var r = box(), w = r.width * now.unit, h = r.height * now.unit;
+      now.svg.setAttribute("viewBox", [now.cx - w / 2, now.cy - h / 2, w, h].join(" "));
+    }
+    function fit() {
+      var b = now.base;
+      now.cx = b.x + b.w / 2;
+      now.cy = b.y + b.h / 2;
+      now.unit = fitUnit();
+      draw();
+    }
+    // k > 1 zooms in. The point under (px, py), in stage pixels, stays put.
+    function zoom(k, px, py) {
+      var r = box(), fu = fitUnit();
+      var unit = Math.min(fu * 2, Math.max(fu / 30, now.unit / k));
+      var dx = px - r.width / 2, dy = py - r.height / 2;
+      now.cx += dx * (now.unit - unit);
+      now.cy += dy * (now.unit - unit);
+      now.unit = unit;
+      draw();
+    }
+    function pan(dx, dy) {
+      now.cx -= dx * now.unit;
+      now.cy -= dy * now.unit;
+      draw();
+    }
+    function center(k) {
+      var r = box();
+      zoom(k, r.width / 2, r.height / 2);
+    }
+
+    function open(div) {
+      var svg = div.querySelector("svg");
+      if (now || !svg) return;
+      var vb = svg.viewBox && svg.viewBox.baseVal;
+      var base = vb && vb.width ? { x: vb.x, y: vb.y, w: vb.width, h: vb.height } : null;
+      if (!base) {
+        var bb = svg.getBBox();
+        base = { x: bb.x, y: bb.y, w: bb.width || 1, h: bb.height || 1 };
+      }
+      var saved = {};
+      ATTRS.forEach(function (a) { saved[a] = svg.getAttribute(a); });
+      // Hold the diagram's place so the page doesn't jump while it's away.
+      div.style.height = div.offsetHeight + "px";
+      now = { svg: svg, home: div, saved: saved, base: base };
+      svg.removeAttribute("style");
+      svg.setAttribute("width", "100%");
+      svg.setAttribute("height", "100%");
+      svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      stage.appendChild(svg);
+      viewer.showModal();
+      fit();
+    }
+    viewer.addEventListener("close", function () {
+      if (!now) return;
+      ATTRS.forEach(function (a) {
+        if (now.saved[a] === null) now.svg.removeAttribute(a);
+        else now.svg.setAttribute(a, now.saved[a]);
+      });
+      now.home.insertBefore(now.svg, now.home.firstChild);
+      now.home.style.height = "";
+      now = null;
+      pointers.clear();
+      stage.classList.remove("dragging");
+    });
+
+    viewer.querySelector(".viewer-bar").addEventListener("click", function (e) {
+      var act = e.target.closest && e.target.closest("button") && e.target.closest("button").dataset.act;
+      if (!now || !act) return;
+      if (act === "in") center(1.5);
+      else if (act === "out") center(1 / 1.5);
+      else if (act === "fit") fit();
+      else if (act === "close") viewer.close();
+    });
+    viewer.addEventListener("keydown", function (e) {
+      if (!now) return;
+      var step = 60, keys = {
+        "+": function () { center(1.5); }, "=": function () { center(1.5); },
+        "-": function () { center(1 / 1.5); }, "0": fit,
+        ArrowLeft: function () { pan(step, 0); }, ArrowRight: function () { pan(-step, 0); },
+        ArrowUp: function () { pan(0, step); }, ArrowDown: function () { pan(0, -step); },
+      };
+      if (keys[e.key]) {
+        e.preventDefault();
+        keys[e.key]();
+      }
+    });
+    stage.addEventListener("wheel", function (e) {
+      if (!now) return;
+      e.preventDefault();
+      var r = box();
+      var px = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? r.height : 1;
+      // Trackpad pinches arrive as wheel events with ctrlKey and small deltas.
+      zoom(Math.exp(-e.deltaY * px * (e.ctrlKey ? 0.01 : 0.002)), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    stage.addEventListener("dblclick", function (e) {
+      if (!now) return;
+      var r = box();
+      zoom(2, e.clientX - r.left, e.clientY - r.top);
+    });
+
+    // One pointer drags. Two pointers pinch: the view follows their midpoint and scales with their distance.
+    var pointers = new Map(), last = null;
+    function gesture() {
+      var pts = Array.from(pointers.values()), x = 0, y = 0;
+      pts.forEach(function (p) { x += p.x; y += p.y; });
+      var d = pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+      return { n: pts.length, x: x / pts.length, y: y / pts.length, d: d };
+    }
+    stage.addEventListener("pointerdown", function (e) {
+      if (!now) return;
+      stage.setPointerCapture(e.pointerId);
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      last = gesture();
+      stage.classList.add("dragging");
+    });
+    stage.addEventListener("pointermove", function (e) {
+      if (!now || !pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      var g = gesture(), r = box();
+      if (last && g.n === last.n) {
+        pan(g.x - last.x, g.y - last.y);
+        if (g.n > 1 && last.d > 0) zoom(g.d / last.d, g.x - r.left, g.y - r.top);
+      }
+      last = g;
+    });
+    function lift(e) {
+      pointers.delete(e.pointerId);
+      last = pointers.size ? gesture() : null;
+      if (!pointers.size) stage.classList.remove("dragging");
+    }
+    stage.addEventListener("pointerup", lift);
+    stage.addEventListener("pointercancel", lift);
+    window.addEventListener("resize", function () { if (now) draw(); });
+
+    divs.forEach(function (div) {
+      if (!div.querySelector("svg")) return;
+      var button = document.createElement("button");
+      button.type = "button";
+      button.className = "zoom";
+      button.textContent = "Zoom";
+      button.setAttribute("aria-label", "Open this diagram full screen");
+      div.appendChild(button);
+      div.classList.add("zoomable");
+      div.addEventListener("click", function () { open(div); });
+    });
+  }
 })();
 </script>
 </body>
