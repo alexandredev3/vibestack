@@ -17,12 +17,15 @@ import {
   type Impact,
   impactChart,
   type Intent,
+  LIMITS,
   mergeArea,
   type Parent,
   parseNumstat,
-  sizeChart,
+  shape,
   sizeLabel,
   sizeOf,
+  sizeTable,
+  upgradeBrief,
 } from "../render.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -72,17 +75,30 @@ test("check names each broken field", () => {
   assert.deepEqual(check("parent", { tldr: "x" }).length > 0, true);
 });
 
+test("check holds the lanes to short bullets, and rendering accepts a brief saved before them", () => {
+  const long = Array.from({ length: LIMITS.bullet + 1 }, (_, i) => `w${i}`).join(" ");
+  const errors = check("parent", { ...parent, tldr: ["a", "b", "c", "d"], questions: [long] });
+  assert.ok(errors.includes("tldr: 4 bullets, over the limit of 3"), errors.join("\n"));
+  assert.ok(errors.includes(`questions[0]: ${LIMITS.bullet + 1} words, over the ${LIMITS.bullet}-word limit`), errors.join("\n"));
+
+  const legacy = { ...intent, why: "One paragraph, as briefs were saved before bullets." };
+  assert.ok(check("intent", legacy).some((e) => e.startsWith("why: must be a non-empty list")));
+  assert.deepEqual(shape("intent", upgradeBrief(legacy)), []);
+  assert.deepEqual(shape("intent", { ...intent, gaps: [long] }), []);
+
+  const risk = { ...impact.risks[1], title: long, detail: "One paragraph." };
+  const riskErrors = check("impact", { ...impact, risks: [risk] });
+  assert.ok(riskErrors.some((e) => e.startsWith("risks[0].title:")), riskErrors.join("\n"));
+  assert.ok(riskErrors.some((e) => e.startsWith("risks[0].detail:")), riskErrors.join("\n"));
+  assert.deepEqual(shape("impact", upgradeBrief({ ...impact, risks: [risk] })), []);
+});
+
 test("the fixture diagrams parse in mermaid 11.16.0", async () => {
   const changed = new Set(impact.changes.nodes.map((n) => n.id));
   const charts = [
     changesChart(impact.changes),
     impactChart(impact.impact, changed),
     flowChart(impact.risks[0].flow!),
-    sizeChart([
-      { label: "src/webhooks", lines: 120 },
-      { label: 'src/"quoted"', lines: 30 },
-      { label: "(root)", lines: 4 },
-    ]),
   ];
   for (const chart of charts) {
     assert.ok(chart, "a fixture chart was skipped");
@@ -92,7 +108,7 @@ test("the fixture diagrams parse in mermaid 11.16.0", async () => {
 
 test("diagrams with fewer than three nodes are skipped", () => {
   assert.equal(changesChart({ nodes: impact.changes.nodes.slice(0, 2), edges: [] }), null);
-  assert.equal(sizeChart([{ label: "a", lines: 1 }, { label: "b", lines: 2 }]), null);
+  assert.equal(sizeTable([{ label: "a", lines: 1 }, { label: "b", lines: 2 }]), null);
   assert.equal(flowChart({ participants: [{ id: "a", label: "a" }, { id: "b", label: "b" }], steps: [] }), null);
 });
 
@@ -138,8 +154,25 @@ test("nasty labels still parse in every diagram kind", async () => {
         ],
       })!,
     );
-    await mermaid.parse(sizeChart([1, 2, 3].map((n) => ({ label: pick(), lines: n * 10 })))!);
   }
+});
+
+test("the size table ranks areas with bars scaled to the largest, and folds the tail", () => {
+  const rows = [
+    { label: "src/billing", lines: 160 },
+    { label: "a | b", lines: 80 },
+    { label: "docs", lines: 1 },
+  ];
+  assert.equal(
+    sizeTable(rows),
+    ["| Area | Lines | |", "|---|--:|---|", `| src/billing | 160 | ${"█".repeat(20)} |`, `| a \\| b | 80 | ${"█".repeat(10)} |`, "| docs | 1 | ▏ |"].join("\n"),
+  );
+  const many = Array.from({ length: 15 }, (_, i) => ({ label: `area${i}`, lines: 100 - i }));
+  const table = sizeTable(many)!.split("\n");
+  assert.equal(table.length, 2 + 13);
+  assert.match(table[14], /^\| Other \(3 areas\) \| 261 \| /);
+  for (const line of sizeTable(NASTY.map((label, i) => ({ label, lines: 50 - i })))!.split("\n"))
+    assert.equal(line.replace(/\\\|/g, "").split("|").length, 5, line);
 });
 
 test("size follows the agreed rubric", () => {
@@ -202,14 +235,44 @@ test("the report has every section in order, and chat has no Mermaid", () => {
     at = i;
   }
   assert.match(built.md, /Partial brief: 1 area not analyzed/);
-  assert.match(built.md, /Open threads \(1\):\n- review-bot: Missing index \(u1\)/);
-  assert.match(built.md, /Already raised: https:\/\/gitlab.com/);
+  assert.match(built.md, /## TL;DR\n`Size S .*`\n\n- Adds retries/);
+  assert.match(built.md, /## Why\n- Payment webhooks fail.*\n- The MR adds/);
+  assert.match(built.md, /### Open threads \(1\)\n- review-bot: Missing index \(u1\)/);
+  assert.match(built.md, /### Questions for the author\n- Should the shipping route/);
+  assert.match(built.md, /\| # \| Risk \| Severity \| Confidence \|\n\|---\|---\|---\|---\|\n\| 1 \| Shipping webhooks fail the new signature check \| high \| high \|\n\| 2 \| The retry loop/);
+  assert.match(built.md, /### 1\. Shipping webhooks fail the new signature check\n`src\/webhooks\/verify.ts:12` · severity high · confidence high · unverified · \[already raised\]\(<https:\/\/gitlab.com/);
+  assert.match(built.md, /\n- The middleware checks the payment secret.*\n- Every shipping callback.*\n- To check: Send a shipping webhook/);
   assert.match(built.md, /```mermaid\nsequenceDiagram/);
+  assert.match(built.md, /<details>\n<summary>Sources: 2 read, 1 not read<\/summary>\n\n- MR description\n- \[#482\]\(<https:/);
+  assert.match(built.chat, /Sources: 2 read, 1 not read\. Not read: PAY-311 \(no Jira connector in this session\)\. The full list is in report.html\./);
+  assert.doesNotMatch(built.chat, /<details>/);
   assert.doesNotMatch(built.chat, /```mermaid/);
   assert.match(built.chat, /_Diagram: .* \(in report.html\)\._/);
   assert.match(built.chat, /Full report with diagrams: \/data\/current\/report.html/);
   assert.doesNotMatch(built.md, /Since last brief/);
   assert.equal((built.state.size as { label: string }).label, "S");
+});
+
+test("a brief saved before bullets still renders, and a pipe in a risk title keeps the table intact", () => {
+  const built = build({
+    meta,
+    intent: upgradeBrief({ ...intent, why: "One paragraph of why." }) as Intent,
+    impact: upgradeBrief({
+      ...impact,
+      summary: "One paragraph of changes.",
+      impact: { ...impact.impact, text: "One paragraph of impact." },
+      risks: [{ ...impact.risks[1], title: "retry | backoff", detail: "One paragraph of detail." }],
+    }) as Impact,
+    parent: upgradeBrief({ ...parent, tldr: "One paragraph of TL;DR." }) as Parent,
+    files: [],
+    threads: [],
+    previousThreads: null,
+    htmlPath: "x",
+    now: new Date(),
+  });
+  for (const line of ["- One paragraph of why.", "- One paragraph of changes.", "- One paragraph of impact.", "- One paragraph of TL;DR.", "- One paragraph of detail."])
+    assert.ok(built.md.includes(`\n${line}`), line);
+  assert.match(built.md, /\| 1 \| retry \\\| backoff \| medium \| medium \|/);
 });
 
 test("a moved head adds the delta block with thread changes", () => {
@@ -249,11 +312,12 @@ test("go deeper folds an area into the impact and marks it analyzed", () => {
   assert.deepEqual(check("impact", merged), []);
   assert.equal(merged.areas.find((a) => a.id === "shipping")?.analyzed, true);
   assert.ok(merged.risks.some((r) => r.id === "shipping:retry-cap"));
-  assert.ok(merged.summary.includes("src/shipping: Shipping now imports"));
+  assert.deepEqual(merged.summary.slice(-1), ["src/shipping: Shipping now imports the shared middleware through the router."]);
+  assert.deepEqual(merged.impact.text.slice(-1), ["Label printing stops when shipping webhooks fail."]);
   assert.throws(() => mergeArea(impact, { ...area, area: "nope" }), /not in impact.json/);
 });
 
-test("the page drops remote images and styles that quoted PR text could carry", async () => {
+async function renderPage(md: string) {
   const dir = path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "pr-brief", "test-page");
   if (!fs.existsSync(path.join(dir, "node_modules", "dompurify")))
     execFileSync("npm", ["install", "--prefix", dir, "--no-audit", "--no-fund", "--save-exact", "marked@15.0.12", "dompurify@3.2.6", "jsdom@26.1.0"], {
@@ -262,24 +326,46 @@ test("the page drops remote images and styles that quoted PR text could carry", 
   const req = createRequire(path.join(dir, "package.json"));
   const inline = (file: string) => `<script>${fs.readFileSync(path.join(dir, "node_modules", file), "utf8").replace(/<\/script/gi, "<\\/script")}</script>`;
   const template = fs.readFileSync(path.join(here, "..", "..", "templates", "report.html"), "utf8");
-  const md = [
-    "# !1 x",
-    "- bot: ![](https://tracker.example/p.png) and <img src=https://tracker.example/q.png>",
-    '- <span style="background:url(https://tracker.example/s.png)">styled</span> <a href="https://ok.example">link</a>',
-    "<script>window.ran = true</script>",
-  ].join("\n");
-  let page = html(template, "t", md);
-  page = page
+  const page = html(template, "t", md)
     .replace(/<script src="[^"]*marked[^"]*"[^>]*><\/script>/, () => inline("marked/lib/marked.umd.js"))
     .replace(/<script src="[^"]*purify[^"]*"[^>]*><\/script>/, () => inline("dompurify/dist/purify.min.js"))
     .replace(/<script src="[^"]*mermaid[^"]*"[^>]*><\/script>/, "");
   const { JSDOM } = req("jsdom");
   const dom = new JSDOM(page, { runScripts: "dangerously" });
   await new Promise((r) => setTimeout(r, 100));
-  const report = dom.window.document.getElementById("report");
+  return { window: dom.window, report: dom.window.document.getElementById("report") };
+}
+
+test("the page drops remote images and styles that quoted PR text could carry", async () => {
+  const { window, report } = await renderPage(
+    [
+      "# !1 x",
+      "- bot: ![](https://tracker.example/p.png) and <img src=https://tracker.example/q.png>",
+      '- <span style="background:url(https://tracker.example/s.png)">styled</span> <a href="https://ok.example">link</a>',
+      "<script>window.ran = true</script>",
+      "",
+      "<details>\n<summary>Sources: 1 read</summary>\n\n- [#1](<https://ok.example/1>)\n\n</details>",
+      "",
+      "| # | Risk |\n|---|---|\n| 1 | a \\| b |",
+    ].join("\n"),
+  );
   assert.match(report.innerHTML, /styled/);
   assert.equal(report.querySelectorAll("img, [style], script").length, 0, report.innerHTML);
   assert.doesNotMatch(report.innerHTML, /tracker\.example/);
-  assert.equal(dom.window.ran, undefined);
+  assert.equal(window.ran, undefined);
   assert.equal(report.querySelector("a")?.getAttribute("target"), "_blank");
+  assert.equal(report.querySelector("details summary")?.textContent, "Sources: 1 read");
+  assert.equal(report.querySelector("details li a")?.getAttribute("href"), "https://ok.example/1");
+  assert.deepEqual([...report.querySelectorAll("td")].map((td: { textContent: string }) => td.textContent), ["1", "a | b"]);
+});
+
+test("the page draws the size table's block characters as bars scaled to the widest", async () => {
+  const table = sizeTable([
+    { label: "src/a", lines: 200 },
+    { label: "src/b", lines: 100 },
+    { label: "src/c", lines: 50 },
+  ])!;
+  const { report } = await renderPage(table);
+  const widths = [...report.querySelectorAll("td.bar > span")].map((s: { style: { width: string } }) => s.style.width);
+  assert.deepEqual(widths, ["100%", "50%", "25%"]);
 });

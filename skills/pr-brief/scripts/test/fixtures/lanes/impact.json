@@ -1,5 +1,8 @@
 {
-  "summary": "Adds `verifySignature` middleware and a retry loop with exponential backoff to the payment webhook handler.",
+  "summary": [
+    "Adds `verifySignature` middleware in front of the payment webhook handler.",
+    "Adds a retry loop with exponential backoff to the payment webhook handler."
+  ],
   "areas": [
     { "id": "webhooks", "label": "src/webhooks", "paths": ["src/webhooks/"], "analyzed": true },
     { "id": "billing", "label": "src/billing", "paths": ["src/billing/"], "analyzed": true },
@@ -19,7 +22,7 @@
     ]
   },
   "impact": {
-    "text": "Both webhook routes now pass through `verifySignature`. The billing job queue sees retried charges.",
+    "text": ["Both webhook routes now pass through `verifySignature`.", "The billing job queue sees retried charges."],
     "nodes": [
       { "id": "verify", "label": "verifySignature", "risk": "high" },
       { "id": "shipping", "label": "shipping provider callbacks", "risk": "high" },
@@ -36,7 +39,11 @@
     {
       "id": "shipping-secret",
       "title": "Shipping webhooks fail the new signature check",
-      "detail": "The middleware checks the payment secret, but shipping signs with its own secret.",
+      "detail": [
+        "The middleware checks the payment secret, but shipping signs with its own secret.",
+        "Every shipping callback gets a 401 and never reaches its handler."
+      ],
+      "check": "Send a shipping webhook signed with the shipping secret and expect a 200.",
       "where": "src/webhooks/verify.ts:12",
       "severity": "high",
       "confidence": "high",
@@ -58,7 +65,7 @@
     {
       "id": "retry-cap",
       "title": "The retry loop has no maximum",
-      "detail": "A provider outage keeps the worker busy forever.",
+      "detail": ["A provider outage keeps the worker busy forever."],
       "where": "src/billing/retry.ts:40",
       "severity": "medium",
       "confidence": "medium",

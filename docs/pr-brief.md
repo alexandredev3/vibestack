@@ -30,17 +30,19 @@ On the first run it asks whether to add its data folder to `permissions.addition
 
 ## The report
 
-1. TL;DR, with a size and risk tag such as `Size L (620 lines, 4 areas) · Risk high: drops a column the mobile app still reads`.
-2. Why, taken from the description, the linked ticket on any tracker it can read, and the repo's docs.
+1. TL;DR, with a size and risk tag such as `Size L (620 lines, 4 areas) · Risk high: drops a column the mobile app still reads`, and a table of lines changed per area.
+2. Why, taken from the description, the linked ticket on any tracker it can read, and the repo's docs. The sources it used sit in a collapsed list.
 3. What changes, and Impact, each with a diagram.
-4. Where it could break, inside the diff or far from it, with a flow diagram for each high risk.
+4. Where it could break, inside the diff or far from it. A table lists every risk with its severity and confidence. Then each risk gets a short section, with a flow diagram for each high risk.
 5. Tech debt added, counting only what this PR adds.
 6. Where to look: the hunks to read first, the open review threads, and questions for the author.
 7. Not analyzed: areas it found but didn't explore in depth.
 
+Each section is a short list of bullets. A subagent's output fails its check when a bullet runs past 35 words or a section has too many bullets, so the subagent trims it before you see it.
+
 Size counts added plus deleted lines and skips lockfiles, generated code, minified files, source maps and snapshots. S is under 100 lines in one area, M under 400 lines in up to three areas, L under 1,000 lines, and XL anything bigger. Risk is high when the PR touches schema or migrations, auth, money, public API or event contracts, shared infra or config, or concurrency. It's medium when the PR crosses module boundaries or changes shared utilities, and low otherwise.
 
-The page opens in your browser. It loads its Markdown and diagram libraries from jsDelivr, so it needs a network connection.
+The page opens in your browser. Click a diagram, or its Zoom button, to open it full screen. Scroll or pinch to zoom, drag to move, and press Esc to close. The page loads its Markdown and diagram libraries from jsDelivr, so it needs a network connection.
 
 ## Running it again
 
