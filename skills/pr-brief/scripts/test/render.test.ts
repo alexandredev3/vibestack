@@ -21,10 +21,11 @@ import {
   mergeArea,
   type Parent,
   parseNumstat,
-  points,
+  shape,
   sizeLabel,
   sizeOf,
   sizeTable,
+  upgradeBrief,
 } from "../render.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -82,14 +83,14 @@ test("check holds the lanes to short bullets, and rendering accepts a brief save
 
   const legacy = { ...intent, why: "One paragraph, as briefs were saved before bullets." };
   assert.ok(check("intent", legacy).some((e) => e.startsWith("why: must be a non-empty list")));
-  assert.deepEqual(check("intent", legacy, false), []);
-  assert.deepEqual(check("intent", { ...intent, gaps: [long] }, false), []);
+  assert.deepEqual(shape("intent", upgradeBrief(legacy)), []);
+  assert.deepEqual(shape("intent", { ...intent, gaps: [long] }), []);
 
   const risk = { ...impact.risks[1], title: long, detail: "One paragraph." };
-  const strict = check("impact", { ...impact, risks: [risk] });
-  assert.ok(strict.some((e) => e.startsWith("risks[0].title:")), strict.join("\n"));
-  assert.ok(strict.some((e) => e.startsWith("risks[0].detail:")), strict.join("\n"));
-  assert.deepEqual(check("impact", { ...impact, risks: [risk] }, false), []);
+  const riskErrors = check("impact", { ...impact, risks: [risk] });
+  assert.ok(riskErrors.some((e) => e.startsWith("risks[0].title:")), riskErrors.join("\n"));
+  assert.ok(riskErrors.some((e) => e.startsWith("risks[0].detail:")), riskErrors.join("\n"));
+  assert.deepEqual(shape("impact", upgradeBrief({ ...impact, risks: [risk] })), []);
 });
 
 test("the fixture diagrams parse in mermaid 11.16.0", async () => {
@@ -255,14 +256,14 @@ test("the report has every section in order, and chat has no Mermaid", () => {
 test("a brief saved before bullets still renders, and a pipe in a risk title keeps the table intact", () => {
   const built = build({
     meta,
-    intent: { ...intent, why: "One paragraph of why." },
-    impact: {
+    intent: upgradeBrief({ ...intent, why: "One paragraph of why." }) as Intent,
+    impact: upgradeBrief({
       ...impact,
       summary: "One paragraph of changes.",
       impact: { ...impact.impact, text: "One paragraph of impact." },
       risks: [{ ...impact.risks[1], title: "retry | backoff", detail: "One paragraph of detail." }],
-    },
-    parent: { ...parent, tldr: "One paragraph of TL;DR." },
+    }) as Impact,
+    parent: upgradeBrief({ ...parent, tldr: "One paragraph of TL;DR." }) as Parent,
     files: [],
     threads: [],
     previousThreads: null,
@@ -311,12 +312,12 @@ test("go deeper folds an area into the impact and marks it analyzed", () => {
   assert.deepEqual(check("impact", merged), []);
   assert.equal(merged.areas.find((a) => a.id === "shipping")?.analyzed, true);
   assert.ok(merged.risks.some((r) => r.id === "shipping:retry-cap"));
-  assert.deepEqual(points(merged.summary).slice(-1), ["src/shipping: Shipping now imports the shared middleware through the router."]);
-  assert.deepEqual(points(merged.impact.text).slice(-1), ["Label printing stops when shipping webhooks fail."]);
+  assert.deepEqual(merged.summary.slice(-1), ["src/shipping: Shipping now imports the shared middleware through the router."]);
+  assert.deepEqual(merged.impact.text.slice(-1), ["Label printing stops when shipping webhooks fail."]);
   assert.throws(() => mergeArea(impact, { ...area, area: "nope" }), /not in impact.json/);
 });
 
-test("the page drops remote images and styles that quoted PR text could carry", async () => {
+async function renderPage(md: string) {
   const dir = path.join(process.env.XDG_CACHE_HOME ?? path.join(os.homedir(), ".cache"), "pr-brief", "test-page");
   if (!fs.existsSync(path.join(dir, "node_modules", "dompurify")))
     execFileSync("npm", ["install", "--prefix", dir, "--no-audit", "--no-fund", "--save-exact", "marked@15.0.12", "dompurify@3.2.6", "jsdom@26.1.0"], {
@@ -325,36 +326,46 @@ test("the page drops remote images and styles that quoted PR text could carry", 
   const req = createRequire(path.join(dir, "package.json"));
   const inline = (file: string) => `<script>${fs.readFileSync(path.join(dir, "node_modules", file), "utf8").replace(/<\/script/gi, "<\\/script")}</script>`;
   const template = fs.readFileSync(path.join(here, "..", "..", "templates", "report.html"), "utf8");
-  const md = [
-    "# !1 x",
-    "- bot: ![](https://tracker.example/p.png) and <img src=https://tracker.example/q.png>",
-    '- <span style="background:url(https://tracker.example/s.png)">styled</span> <a href="https://ok.example">link</a>',
-    "<script>window.ran = true</script>",
-    "",
-    "<details>\n<summary>Sources: 1 read</summary>\n\n- [#1](<https://ok.example/1>)\n\n</details>",
-    "",
-    "| # | Risk |\n|---|---|\n| 1 | a \\| b |",
-    "",
-    `| Area | Lines | |\n|---|--:|---|\n| src | 10 | ${"█".repeat(10)} |`,
-  ].join("\n");
-  let page = html(template, "t", md);
-  page = page
+  const page = html(template, "t", md)
     .replace(/<script src="[^"]*marked[^"]*"[^>]*><\/script>/, () => inline("marked/lib/marked.umd.js"))
     .replace(/<script src="[^"]*purify[^"]*"[^>]*><\/script>/, () => inline("dompurify/dist/purify.min.js"))
     .replace(/<script src="[^"]*mermaid[^"]*"[^>]*><\/script>/, "");
   const { JSDOM } = req("jsdom");
   const dom = new JSDOM(page, { runScripts: "dangerously" });
   await new Promise((r) => setTimeout(r, 100));
-  const report = dom.window.document.getElementById("report");
+  return { window: dom.window, report: dom.window.document.getElementById("report") };
+}
+
+test("the page drops remote images and styles that quoted PR text could carry", async () => {
+  const { window, report } = await renderPage(
+    [
+      "# !1 x",
+      "- bot: ![](https://tracker.example/p.png) and <img src=https://tracker.example/q.png>",
+      '- <span style="background:url(https://tracker.example/s.png)">styled</span> <a href="https://ok.example">link</a>',
+      "<script>window.ran = true</script>",
+      "",
+      "<details>\n<summary>Sources: 1 read</summary>\n\n- [#1](<https://ok.example/1>)\n\n</details>",
+      "",
+      "| # | Risk |\n|---|---|\n| 1 | a \\| b |",
+    ].join("\n"),
+  );
   assert.match(report.innerHTML, /styled/);
-  // The page's own script sizes the size table's bars after sanitizing; nothing else may carry a style.
-  const styled = [...report.querySelectorAll("img, [style], script")].filter((el: { matches: (s: string) => boolean }) => !el.matches("td.bar > span"));
-  assert.equal(styled.length, 0, report.innerHTML);
+  assert.equal(report.querySelectorAll("img, [style], script").length, 0, report.innerHTML);
   assert.doesNotMatch(report.innerHTML, /tracker\.example/);
-  assert.equal(dom.window.ran, undefined);
+  assert.equal(window.ran, undefined);
   assert.equal(report.querySelector("a")?.getAttribute("target"), "_blank");
   assert.equal(report.querySelector("details summary")?.textContent, "Sources: 1 read");
   assert.equal(report.querySelector("details li a")?.getAttribute("href"), "https://ok.example/1");
-  assert.deepEqual([...report.querySelectorAll("td")].slice(0, 2).map((td: { textContent: string }) => td.textContent), ["1", "a | b"]);
-  assert.equal(report.querySelector("td.bar span")?.style.width, "50%");
+  assert.deepEqual([...report.querySelectorAll("td")].map((td: { textContent: string }) => td.textContent), ["1", "a | b"]);
+});
+
+test("the page draws the size table's block characters as bars scaled to the widest", async () => {
+  const table = sizeTable([
+    { label: "src/a", lines: 200 },
+    { label: "src/b", lines: 100 },
+    { label: "src/c", lines: 50 },
+  ])!;
+  const { report } = await renderPage(table);
+  const widths = [...report.querySelectorAll("td.bar > span")].map((s: { style: { width: string } }) => s.style.width);
+  assert.deepEqual(widths, ["100%", "50%", "25%"]);
 });

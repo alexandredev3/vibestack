@@ -94,19 +94,23 @@
     FORBID_TAGS: ["img", "picture", "source", "video", "audio", "track", "iframe", "object", "embed", "style", "link", "form", "input", "svg", "math"],
     FORBID_ATTR: ["style", "srcset", "background", "poster"],
   });
-  // The size table draws its bars with block characters, which read fine in
-  // chat. Here each becomes a real bar: U+2588 is 8 eighths, U+258F is 1, and
-  // a full bar is 20 characters. The Lines column already gives the figure.
-  root.querySelectorAll("td").forEach(function (td) {
-    var t = td.textContent;
-    if (!/^[\u2588-\u258F]+$/.test(t)) return;
-    var eighths = 0;
-    for (var i = 0; i < t.length; i++) eighths += 0x2590 - t.charCodeAt(i);
-    var bar = document.createElement("span");
-    bar.style.width = Math.min(100, (eighths / 160) * 100) + "%";
-    bar.setAttribute("aria-hidden", "true");
-    td.className = "bar";
-    td.replaceChildren(bar);
+  function eighthsIn(blocks) {
+    var n = 0;
+    for (var i = 0; i < blocks.length; i++) n += 0x2590 - blocks.charCodeAt(i);
+    return n;
+  }
+  root.querySelectorAll("table").forEach(function (table) {
+    var cells = Array.prototype.filter.call(table.querySelectorAll("td"), function (td) {
+      return /^[\u2588-\u258F]+$/.test(td.textContent);
+    });
+    var widest = Math.max.apply(null, cells.map(function (td) { return eighthsIn(td.textContent); }).concat(1));
+    cells.forEach(function (td) {
+      var bar = document.createElement("span");
+      bar.style.width = (eighthsIn(td.textContent) / widest) * 100 + "%";
+      bar.setAttribute("aria-hidden", "true");
+      td.className = "bar";
+      td.replaceChildren(bar);
+    });
   });
   root.querySelectorAll("a[href]").forEach(function (a) {
     a.setAttribute("target", "_blank");
@@ -133,8 +137,6 @@
     zoomable(root.querySelectorAll(".diagram.mermaid"));
   });
 
-  // The page squeezes a wide diagram into the column. The viewer shows it full
-  // screen and zooms by changing the SVG's viewBox, so text stays sharp.
   function zoomable(divs) {
     var viewer = document.getElementById("viewer");
     var stage = viewer.querySelector(".viewer-stage");
@@ -142,42 +144,42 @@
     var now = null;
     var ATTRS = ["width", "height", "style", "viewBox", "preserveAspectRatio"];
 
-    // The view is a center and a scale in SVG units per screen pixel, so a resize keeps both.
     function box() { return stage.getBoundingClientRect(); }
-    function fitUnit() {
+    function fittedUnitsPerPx() {
       var r = box(), b = now.base;
       return Math.max(b.w / r.width, b.h / r.height) * 1.05;
     }
     function draw() {
-      var r = box(), w = r.width * now.unit, h = r.height * now.unit;
+      var r = box(), w = r.width * now.unitsPerPx, h = r.height * now.unitsPerPx;
       now.svg.setAttribute("viewBox", [now.cx - w / 2, now.cy - h / 2, w, h].join(" "));
     }
     function fit() {
       var b = now.base;
       now.cx = b.x + b.w / 2;
       now.cy = b.y + b.h / 2;
-      now.unit = fitUnit();
+      now.unitsPerPx = fittedUnitsPerPx();
       draw();
     }
-    // k > 1 zooms in. The point under (px, py), in stage pixels, stays put.
-    function zoom(k, px, py) {
-      var r = box(), fu = fitUnit();
-      var unit = Math.min(fu * 2, Math.max(fu / 30, now.unit / k));
-      var dx = px - r.width / 2, dy = py - r.height / 2;
-      now.cx += dx * (now.unit - unit);
-      now.cy += dy * (now.unit - unit);
-      now.unit = unit;
+    function zoom(factor, anchorX, anchorY) {
+      var r = box(), fitted = fittedUnitsPerPx();
+      var next = Math.min(fitted * 2, Math.max(fitted / 30, now.unitsPerPx / factor));
+      var dx = anchorX - r.width / 2, dy = anchorY - r.height / 2;
+      now.cx += dx * (now.unitsPerPx - next);
+      now.cy += dy * (now.unitsPerPx - next);
+      now.unitsPerPx = next;
       draw();
     }
     function pan(dx, dy) {
-      now.cx -= dx * now.unit;
-      now.cy -= dy * now.unit;
+      now.cx -= dx * now.unitsPerPx;
+      now.cy -= dy * now.unitsPerPx;
       draw();
     }
-    function center(k) {
+    function zoomAtCenter(factor) {
       var r = box();
-      zoom(k, r.width / 2, r.height / 2);
+      zoom(factor, r.width / 2, r.height / 2);
     }
+    function holdPlace(div) { div.style.height = div.offsetHeight + "px"; }
+    function releasePlace(div) { div.style.height = ""; }
 
     function open(div) {
       var svg = div.querySelector("svg");
@@ -190,8 +192,7 @@
       }
       var saved = {};
       ATTRS.forEach(function (a) { saved[a] = svg.getAttribute(a); });
-      // Hold the diagram's place so the page doesn't jump while it's away.
-      div.style.height = div.offsetHeight + "px";
+      holdPlace(div);
       now = { svg: svg, home: div, saved: saved, base: base };
       svg.removeAttribute("style");
       svg.setAttribute("width", "100%");
@@ -208,7 +209,7 @@
         else now.svg.setAttribute(a, now.saved[a]);
       });
       now.home.insertBefore(now.svg, now.home.firstChild);
-      now.home.style.height = "";
+      releasePlace(now.home);
       now = null;
       pointers.clear();
       stage.classList.remove("dragging");
@@ -217,16 +218,16 @@
     viewer.querySelector(".viewer-bar").addEventListener("click", function (e) {
       var act = e.target.closest && e.target.closest("button") && e.target.closest("button").dataset.act;
       if (!now || !act) return;
-      if (act === "in") center(1.5);
-      else if (act === "out") center(1 / 1.5);
+      if (act === "in") zoomAtCenter(1.5);
+      else if (act === "out") zoomAtCenter(1 / 1.5);
       else if (act === "fit") fit();
       else if (act === "close") viewer.close();
     });
     viewer.addEventListener("keydown", function (e) {
       if (!now) return;
       var step = 60, keys = {
-        "+": function () { center(1.5); }, "=": function () { center(1.5); },
-        "-": function () { center(1 / 1.5); }, "0": fit,
+        "+": function () { zoomAtCenter(1.5); }, "=": function () { zoomAtCenter(1.5); },
+        "-": function () { zoomAtCenter(1 / 1.5); }, "0": fit,
         ArrowLeft: function () { pan(step, 0); }, ArrowRight: function () { pan(-step, 0); },
         ArrowUp: function () { pan(0, step); }, ArrowDown: function () { pan(0, -step); },
       };
@@ -249,13 +250,12 @@
       zoom(2, e.clientX - r.left, e.clientY - r.top);
     });
 
-    // One pointer drags. Two pointers pinch: the view follows their midpoint and scales with their distance.
     var pointers = new Map(), last = null;
     function gesture() {
       var pts = Array.from(pointers.values()), x = 0, y = 0;
       pts.forEach(function (p) { x += p.x; y += p.y; });
-      var d = pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
-      return { n: pts.length, x: x / pts.length, y: y / pts.length, d: d };
+      var spread = pts.length > 1 ? Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) : 0;
+      return { count: pts.length, midX: x / pts.length, midY: y / pts.length, spread: spread };
     }
     stage.addEventListener("pointerdown", function (e) {
       if (!now) return;
@@ -268,9 +268,9 @@
       if (!now || !pointers.has(e.pointerId)) return;
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       var g = gesture(), r = box();
-      if (last && g.n === last.n) {
-        pan(g.x - last.x, g.y - last.y);
-        if (g.n > 1 && last.d > 0) zoom(g.d / last.d, g.x - r.left, g.y - r.top);
+      if (last && g.count === last.count) {
+        pan(g.midX - last.midX, g.midY - last.midY);
+        if (g.count > 1 && last.spread > 0) zoom(g.spread / last.spread, g.midX - r.left, g.midY - r.top);
       }
       last = g;
     });
