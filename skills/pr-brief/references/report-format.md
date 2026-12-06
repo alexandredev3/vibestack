@@ -7,16 +7,16 @@
 | Header: the PR/MR, its link, head and base SHAs, the time | `meta.env` |
 | Notes: merged or closed, draft, partial brief | `meta.env`, `impact.json` |
 | Since last brief (only when the head moved) | `parent.delta`, `meta.env`, threads |
-| TL;DR, the size and risk tag, the size chart | `parent.tldr`, `parent.risk`, `numstat.z` |
-| Why | `intent.json` |
+| TL;DR, the size and risk tag, the lines per area | `parent.tldr`, `parent.risk`, `numstat.z` |
+| Why, the gaps, and the sources folded away | `intent.json` |
 | What changes, with its diagram | `impact.summary`, `impact.changes` |
 | Impact, with its diagram | `impact.impact` |
-| Where it could break, with a flow diagram per high risk | `impact.risks` |
+| Where it could break: a table of every risk, then a subsection each, with a flow diagram per high risk | `impact.risks` |
 | Tech debt added | `parent.debt` |
 | Where to look: hunks, open threads, questions | `parent.look_first`, threads, `parent.questions` |
 | Not analyzed | `impact.areas` with `analyzed: false` |
 
-The chat copy is the same report with one line in place of each diagram. Diagrams with fewer than three nodes are left out.
+Every prose field is a list of short bullets, within the limits in `lane-output.md`. A bullet's `more` sits collapsed under it on the page. The chat copy is the same report without any `more`, with one line in place of each diagram and one line for the sources that names any not read. Diagrams with fewer than three nodes are left out.
 
 ## Size (computed)
 
@@ -39,7 +39,7 @@ Pick the level from what the PR/MR touches. The highest level any risk reaches w
 
 ## TL;DR (parent.tldr)
 
-Two or three sentences: what the PR/MR does, and the one thing a reviewer must not miss.
+Two or three bullets: what the PR/MR does, and last, the one thing a reviewer must not miss.
 
 ## Tech debt added (parent.debt)
 

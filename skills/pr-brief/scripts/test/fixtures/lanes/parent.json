@@ -1,5 +1,8 @@
 {
-  "tldr": "Adds retries with backoff to the payment webhook and moves signature checks into middleware. The middleware also runs on /webhooks/shipping.",
+  "tldr": [
+    "Adds retries with backoff to the payment webhook and moves signature checks into middleware.",
+    "Don't miss that the middleware also runs on /webhooks/shipping, which signs with another secret."
+  ],
   "risk": { "level": "high", "reason": "the new middleware rejects shipping webhooks" },
   "debt": [
     { "text": "A TODO to remove the old inline check, with no ticket", "where": "src/webhooks/payments.ts:30" }

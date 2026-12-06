@@ -39,8 +39,10 @@ At the PR/MR head, read the parts of these files that cover the touched areas, a
 
 Write `intent.json` to the output path the parent gave you, in the `intent` schema of `lane-output.md`, which sits in this file's folder:
 
-- `why`: two to five sentences on the problem and the chosen fix, in the authors' terms.
-- `gaps`: each place where the diff does more, less or something else than the stated intent. Leave it empty when there's no gap.
-- `sources`: everything you read or tried to read, with links.
+- `why`: bullets on the problem and the chosen fix, in the authors' terms.
+- `gaps`: every place where the diff does more, less or something else than the stated intent, one bullet each, most important first. Leave it empty when there's no gap.
+- `sources`: everything you read or tried to read, with links. Keep each `note` to a few words, such as `closes #12 only`.
+
+Keep each bullet within the length limits in `lane-output.md`, and move the rest of a long point into the bullet's `more`. `check` fails anything longer.
 
 Then run `"<scripts>/node-ts" "<scripts>/render.ts" check intent <file>`, where `<scripts>` is `../scripts` relative to this file, and fix every error. Return one line: the file's path and how many sources you read.

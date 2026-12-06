@@ -56,7 +56,7 @@ When a thread in `threads.json` already raises a risk you found, keep the risk a
 
 ## Output
 
-Write `impact.json` to the output path the parent gave you, in the `impact` schema of `lane-output.md`, which sits in this file's folder. Use `summary` for what changes and `impact.text` for what depends on it.
+Write `impact.json` to the output path the parent gave you, in the `impact` schema of `lane-output.md`, which sits in this file's folder. Use `summary` for what changes and `impact.text` for what depends on it, one point per bullet. Give each risk a `title` the reviewer can scan, a `detail` with how it breaks and then what limits it, and a `check` with how to confirm it when you know one. List every risk you find. Keep each bullet within the length limits in `lane-output.md`, and move the rest of a long point into the bullet's `more`.
 
 Then run `"<scripts>/node-ts" "<scripts>/render.ts" check impact <file>`, where `<scripts>` is `../scripts` relative to this file, and fix every error. Return one line: the file's path, the number of risks by severity, and the areas left unanalyzed.
 
