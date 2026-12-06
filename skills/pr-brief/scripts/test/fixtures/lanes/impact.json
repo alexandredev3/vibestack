@@ -41,7 +41,13 @@
       "title": "Shipping webhooks fail the new signature check",
       "detail": [
         "The middleware checks the payment secret, but shipping signs with its own secret.",
-        "Every shipping callback gets a 401 and never reaches its handler."
+        {
+          "point": "Every shipping callback gets a 401 and never reaches its handler.",
+          "more": [
+            "The provider retries a 401 three times, then drops the event.",
+            "Labels for those orders aren't printed until someone replays the event by hand."
+          ]
+        }
       ],
       "check": "Send a shipping webhook signed with the shipping secret and expect a 200.",
       "where": "src/webhooks/verify.ts:12",

@@ -81,6 +81,12 @@ test("check holds the lanes to short bullets, and rendering accepts a brief save
   assert.ok(errors.includes("tldr: 4 bullets, over the limit of 3"), errors.join("\n"));
   assert.ok(errors.includes(`questions[0]: ${LIMITS.bullet + 1} words, over the ${LIMITS.bullet}-word limit`), errors.join("\n"));
 
+  assert.deepEqual(check("intent", { ...intent, gaps: Array.from({ length: 12 }, (_, i) => `Gap ${i}.`) }), []);
+  const elaborated = check("intent", { ...intent, why: [{ point: long, more: ["Short.", long] }] });
+  assert.ok(elaborated.includes(`why[0].point: ${LIMITS.bullet + 1} words, over the ${LIMITS.bullet}-word limit`), elaborated.join("\n"));
+  assert.ok(elaborated.includes(`why[0].more[1]: ${LIMITS.bullet + 1} words, over the ${LIMITS.bullet}-word limit`), elaborated.join("\n"));
+  assert.ok(check("intent", { ...intent, why: [{ point: "x", more: [] }] }).some((e) => e.startsWith("why[0]: must be a string, or")));
+
   const legacy = { ...intent, why: "One paragraph, as briefs were saved before bullets." };
   assert.ok(check("intent", legacy).some((e) => e.startsWith("why: must be a non-empty list")));
   assert.deepEqual(shape("intent", upgradeBrief(legacy)), []);
@@ -241,7 +247,11 @@ test("the report has every section in order, and chat has no Mermaid", () => {
   assert.match(built.md, /### Questions for the author\n- Should the shipping route/);
   assert.match(built.md, /\| # \| Risk \| Severity \| Confidence \|\n\|---\|---\|---\|---\|\n\| 1 \| Shipping webhooks fail the new signature check \| high \| high \|\n\| 2 \| The retry loop/);
   assert.match(built.md, /### 1\. Shipping webhooks fail the new signature check\n`src\/webhooks\/verify.ts:12` · severity high · confidence high · unverified · \[already raised\]\(<https:\/\/gitlab.com/);
-  assert.match(built.md, /\n- The middleware checks the payment secret.*\n- Every shipping callback.*\n- To check: Send a shipping webhook/);
+  assert.match(
+    built.md,
+    /\n- The middleware checks the payment secret.*\n- Every shipping callback.*\n  <details><summary>More<\/summary>\n\n  - The provider retries a 401.*\n  - Labels for those orders.*\n\n  <\/details>\n- To check: Send a shipping webhook/,
+  );
+  assert.match(built.chat, /\n- Every shipping callback gets a 401 and never reaches its handler\.\n- To check: Send a shipping webhook/);
   assert.match(built.md, /```mermaid\nsequenceDiagram/);
   assert.match(built.md, /<details>\n<summary>Sources: 2 read, 1 not read<\/summary>\n\n- MR description\n- \[#482\]\(<https:/);
   assert.match(built.chat, /Sources: 2 read, 1 not read\. Not read: PAY-311 \(no Jira connector in this session\)\. The full list is in report.html\./);
@@ -357,6 +367,16 @@ test("the page drops remote images and styles that quoted PR text could carry", 
   assert.equal(report.querySelector("details summary")?.textContent, "Sources: 1 read");
   assert.equal(report.querySelector("details li a")?.getAttribute("href"), "https://ok.example/1");
   assert.deepEqual([...report.querySelectorAll("td")].map((td: { textContent: string }) => td.textContent), ["1", "a | b"]);
+});
+
+test("a bullet's more opens collapsed under it on the page", async () => {
+  const built = build({ meta, intent, impact, parent, files: [], threads: [], previousThreads: null, htmlPath: "x", now: new Date() });
+  const { report } = await renderPage(built.md);
+  const more = report.querySelector("li > details");
+  assert.equal(more?.open, false);
+  assert.equal(more?.querySelector("summary")?.textContent, "More");
+  assert.match(more?.parentElement.textContent, /^Every shipping callback gets a 401/);
+  assert.deepEqual([...more.querySelectorAll("li")].map((li: { textContent: string }) => li.textContent.slice(0, 26)), ["The provider retries a 401", "Labels for those orders ar"]);
 });
 
 test("the page draws the size table's block characters as bars scaled to the widest", async () => {

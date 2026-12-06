@@ -16,7 +16,7 @@
 | Where to look: hunks, open threads, questions | `parent.look_first`, threads, `parent.questions` |
 | Not analyzed | `impact.areas` with `analyzed: false` |
 
-Every prose field is a list of short bullets, within the limits in `lane-output.md`. The chat copy is the same report with one line in place of each diagram, and one line for the sources that names any not read. Diagrams with fewer than three nodes are left out. On the page, any diagram opens full screen to zoom and pan.
+Every prose field is a list of short bullets, within the limits in `lane-output.md`. A bullet's `more` sits collapsed under it on the page. The chat copy is the same report without any `more`, with one line in place of each diagram and one line for the sources that names any not read. Diagrams with fewer than three nodes are left out.
 
 ## Size (computed)
 

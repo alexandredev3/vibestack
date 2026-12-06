@@ -4,18 +4,25 @@ The lanes and the parent write JSON, and `scripts/render.ts` turns it into the r
 
 ## Length limits
 
-The report is a briefing that a reviewer skims, so the prose fields are lists of short bullets. `check` fails any field over these limits:
+The report is a briefing that a reviewer skims, so each prose field is a list of short bullets, one point per bullet. `check` fails a field over these limits:
 
-- A bullet, and any other sentence field, has at most 35 words. Make one point per bullet.
+- A bullet, and any other sentence field, has at most 35 words.
 - A risk's `title` has at most 14 words. A source's `note` and `risk.reason` have at most 15.
-- Bullets per field: `tldr` 3, `why` 4, `summary` 6, `impact.text` 6, a risk's `detail` 4. Items per list: `gaps` 5, `questions` 5, `look_first` 5.
+- `tldr` has at most 3 bullets and `look_first` at most 5 places. Every other list takes as many items as you find.
 
-When a field runs over, cut it to what the reviewer needs. Don't spread one point over two bullets to get under the limit.
+When a point needs more than 35 words, write its bullet as an object. `point` is the summary the reviewer scans, and `more` holds the rest as bullets of up to 35 words each. The page shows `more` collapsed under the point, and the chat copy leaves it out:
+
+```json
+{ "point": "Every shipping callback gets a 401.", "more": ["The provider retries a 401 three times, then drops the event."] }
+```
+
+Report every gap, risk and question you find. Don't drop one to keep a list short, and don't spread one point over two bullets.
 
 Shared types:
 
 ```ts
 type Level = "high" | "medium" | "low";
+type Bullet = string | { point: string; more: string[] };  // see Length limits
 
 type Node = {
   id: string;        // unique within its graph; never shown
@@ -35,7 +42,7 @@ type Graph = { nodes: Node[]; edges: Edge[] };
 type Risk = {
   id: string;            // unique, stable across runs, such as "shipping-secret"
   title: string;         // one line
-  detail: string[];      // 1 to 4 bullets: how it breaks, then what limits it
+  detail: Bullet[];      // how it breaks, then what limits it
   check?: string;        // how the reviewer can confirm it, such as a request to send
   where: string;         // file:line
   severity: Level;       // how bad if it happens
@@ -54,8 +61,8 @@ type Risk = {
 
 ```ts
 type Intent = {
-  why: string[];               // 2 to 4 bullets: the problem, then the chosen fix
-  gaps?: string[];             // where the diff departs from the intent, one gap each
+  why: Bullet[];               // the problem, then the chosen fix
+  gaps?: Bullet[];             // where the diff departs from the intent, one gap each
   sources?: { label: string; url?: string; read: boolean; note?: string }[];
 };
 ```
@@ -64,10 +71,10 @@ type Intent = {
 
 ```ts
 type Impact = {
-  summary: string[];           // "What changes": one change per bullet
+  summary: Bullet[];           // "What changes": one change per bullet
   areas: { id: string; label: string; paths: string[]; analyzed: boolean }[];
   changes: Graph;              // "What changes" diagram
-  impact: Graph & { text: string[] };  // "Impact": one bullet per consumer or path, and the diagram
+  impact: Graph & { text: Bullet[] };  // "Impact": one bullet per consumer or path, and the diagram
   risks: Risk[];               // "Where it could break"
 };
 ```
@@ -78,11 +85,11 @@ type Impact = {
 
 ```ts
 type Parent = {
-  tldr: string[];                       // 2 or 3 bullets; the last is the one thing not to miss
+  tldr: Bullet[];                       // 2 or 3 bullets; the last is the one thing not to miss
   risk: { level: Level; reason: string };  // the rubric in report-format.md
   debt: { text: string; where?: string }[];
   look_first: { where: string; why: string }[];
-  questions: string[];
+  questions: Bullet[];
   delta?: { gone: string[]; new: string[] };  // only when the head moved
 };
 ```
@@ -92,9 +99,9 @@ type Parent = {
 ```ts
 type Area = {
   area: string;      // the id of an area in the saved impact.json
-  summary: string[];
+  summary: Bullet[];
   changes: Graph;
-  impact: Graph & { text?: string[] };
+  impact: Graph & { text?: Bullet[] };
   risks: Risk[];
 };
 ```
