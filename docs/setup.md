@@ -2,13 +2,4 @@
 
 ## Install the plugin
 
-In a terminal, run:
-
-```text
-claude plugin marketplace add ~/www/vibestack
-claude plugin install vibestack@vibestack
-```
-
-Claude Code confirms the plugin is installed. Inside a session, the `/plugin` menu does the same.
-
-Claude Code prefixes plugin commands, so each vibestack command takes a `vibestack:` prefix, such as `/vibestack:setup-vibestack`.
+The [README](../README.md#install) has the install commands for Claude Code, Codex, Cursor, and Antigravity. [Run a skill](../README.md#run-a-skill) shows how each agent types a skill's name.

@@ -1,13 +1,13 @@
 ---
 name: setup-vibestack
-description: Configure which models vibestack uses per role and at what reasoning budget. Detects your available models and writes an always-applied rule that overrides the skill defaults. Use for /vibestack:setup-vibestack, "configure vibestack models", "vibestack budget", or changing vibestack's model choices.
+description: Configure which models vibestack uses per role and at what reasoning budget. Detects your available models and writes an always-applied rule that overrides the skill defaults. Use for "configure vibestack models", "vibestack budget", or changing vibestack's model choices.
 ---
 
 # Setup vibestack
 
 Write `~/.claude/rules/vibestack-models.md`, an always-applied rule that sets vibestack's model per role. Claude Code loads every `.md` in `~/.claude/rules/` into each new session.
 
-Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
+Other vibestack skills named here in bold live at `../<name>/SKILL.md` from this file. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since most vibestack skills load only when the user calls them.
 
 ## Steps
 
@@ -38,7 +38,7 @@ Every other value is the user's choice and stays, including every `inherit-paren
 
 **(b) Apply it.** Build the working table from the skill defaults, and on a re-run keep any role you changed by family, list, or alias (`inherit-parent`, `auto`). Families are the ones Phase A of the **arena** skill defines, so Fable is its own family. Each role has a target effort, which is its default's effort moved by the budget. `large` keeps it, `medium` lowers it one step, and `small` lowers it two steps, on the ladder `xhigh` > `high` > `medium` > `low`. No role runs above `xhigh`, and a target at the bottom of the ladder stays there. Most defaults are at `xhigh`, and each budget label names where those land. Set the effort token of every real model in the role, panel entries included, to the role's target. The effort token is the last token. If the result is not a detected model, use the same model at the highest detected effort at or below the target, else mark the role as needing a choice. `inherit-parent` and `auto` do not change. So `medium` turns `opus xhigh` into `opus high` and `opus high` into `opus medium`, and `small` turns them into `opus medium` and `opus low`.
 
-**(c) Show the roles and confirm.** Show every role with its model, marking any real model not in the detected set as needing a choice. Also list each line step 2 dropped. Ask whether to accept as-is or change specific roles, offering the detected models at `xhigh` or below plus `inherit-parent` and `auto` (both mean: this role runs on the parent chat model) as the options. Prefer AskUserQuestion over free text. For panel roles (arena runners, interrogate reviewers) the value is a list, and one subagent runs per entry, alias entries included, so the list length sets the count. `arena cross-judge pool` is also a list, but Arena runs one judge. It tries only values from a model family other than the parent's, in list order, so order it by preference. `opus`, `sonnet`, `haiku`, and `fable` are separate families. An `inherit-parent` or `auto` value never judges. `swarm workers` is the default model for every worker unless a race or comparison assigns another model per arm. `pr-brief lanes` sets the two lanes of `/vibestack:pr-brief` and its "go deeper" lane. Its default, `inherit-parent`, keeps them on the parent model, and a run's `--model` and `--effort` flags override it.
+**(c) Show the roles and confirm.** Show every role with its model, marking any real model not in the detected set as needing a choice. Also list each line step 2 dropped. Ask whether to accept as-is or change specific roles, offering the detected models at `xhigh` or below plus `inherit-parent` and `auto` (both mean: this role runs on the parent chat model) as the options. Prefer AskUserQuestion over free text. For panel roles (arena runners, interrogate reviewers) the value is a list, and one subagent runs per entry, alias entries included, so the list length sets the count. `arena cross-judge pool` is also a list, but Arena runs one judge. It tries only values from a model family other than the parent's, in list order, so order it by preference. `opus`, `sonnet`, `haiku`, and `fable` are separate families. An `inherit-parent` or `auto` value never judges. `swarm workers` is the default model for every worker unless a race or comparison assigns another model per arm. `pr-brief lanes` sets the two lanes of the **pr-brief** skill and its "go deeper" lane. Its default, `inherit-parent`, keeps them on the parent model, and a run's `--model` and `--effort` flags override it.
 
 ### 4. Validate
 
@@ -72,8 +72,8 @@ Tell the user the rule was written and that it applies to new sessions. Re-runni
 
 ### 7. Offer a verification skill (optional)
 
-Check whether the project has a way to drive the real app for proof (a `verify-*` skill, or an existing harness). If not, offer once: "want a project-local verification skill, so agents can drive the app the way a user does and prove changes work? I can generate one with /vibestack:create-verification-skill." On yes, read and follow `/vibestack:create-verification-skill`. On no, move on without pushing.
+Check whether the project has a way to drive the real app for proof (a `verify-*` skill, or an existing harness). If not, offer once: "want a project-local verification skill, so agents can drive the app the way a user does and prove changes work? I can generate one now." On yes, read and follow the **create-verification-skill** skill. On no, move on without pushing.
 
 ### 8. Offer a formal verification skill (optional)
 
-Check whether the project already has a formal verification skill (a project skill that runs a model checker, a proof, or another verifier against the code). If not, offer once: "want a formal verification skill, so agents can prove a key property of your code holds in every case in scope, not only the cases tests reach? I can generate one with /vibestack:create-formal-verification-skill." On yes, read and follow `/vibestack:create-formal-verification-skill`. On no, move on without pushing.
+Check whether the project already has a formal verification skill (a project skill that runs a model checker, a proof, or another verifier against the code). If not, offer once: "want a formal verification skill, so agents can prove a key property of your code holds in every case in scope, not only the cases tests reach? I can generate one now." On yes, read and follow the **create-formal-verification-skill** skill. On no, move on without pushing.

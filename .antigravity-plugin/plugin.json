@@ -1,0 +1,19 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "vibestack",
+  "displayName": "vibestack",
+  "version": "0.15.49",
+  "description": "AI Stack for vibe coders. Vibestack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence.",
+  "author": {
+    "name": "Alexandre Costa"
+  },
+  "license": "MIT",
+  "keywords": [
+    "vibestack",
+    "playbook",
+    "workflow",
+    "principles",
+    "agent-style",
+    "subagents"
+  ]
+}

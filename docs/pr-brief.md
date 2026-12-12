@@ -1,6 +1,6 @@
 # PR brief
 
-`/vibestack:pr-brief` briefs you on a teammate's PR before you review it. It covers what lands, why, what it touches, where it could break, and the tech debt it adds. The briefing shows up in chat and as an HTML page with diagrams. It doesn't review the code line by line, and it never posts anything to the platform.
+`/pr-brief` briefs you on a teammate's PR before you review it. It covers what lands, why, what it touches, where it could break, and the tech debt it adds. The briefing shows up in chat and as an HTML page with diagrams. It doesn't review the code line by line, and it never posts anything to the platform.
 
 ## Requirements
 
@@ -10,12 +10,12 @@
 
 ## Run it
 
-Start it from the clone:
+Start it from the clone. This page writes skills as `/<name>`, so type them the way [your agent runs a skill](../README.md#run-a-skill), such as `/vibestack:pr-brief` in Claude Code:
 
 ```text
-/vibestack:pr-brief                 # the PR of the current branch
-/vibestack:pr-brief 482             # PR 482 on upstream, or origin when there's no upstream
-/vibestack:pr-brief <PR or MR URL>
+/pr-brief                 # the PR of the current branch
+/pr-brief 482             # PR 482 on upstream, or origin when there's no upstream
+/pr-brief <PR or MR URL>
 ```
 
 | Flag | Effect |
@@ -50,7 +50,7 @@ When the head moved, it runs a full brief and adds a "Since last brief" block. T
 
 To go deeper on one area, say "go deeper on `<area>`" after a brief, or pass `--area <area>`. It needs a saved brief at the current head. If the head moved, brief again first.
 
-At the end, it offers to go deeper on the areas it skipped. It can also run `/vibestack:blast-radius` to prove a risk you pick, or `/vibestack:teach` to explain an area.
+At the end, it offers to go deeper on the areas it skipped. It can also run `/blast-radius` to prove a risk you pick, or `/teach` to explain an area.
 
 ## What it won't do
 
@@ -63,7 +63,7 @@ It does save up to two facts per run to Claude Code's auto-memory for the repo. 
 
 ## Models
 
-The two subagents run on your chat model by default. To pick another, add a line to `~/.claude/rules/vibestack-models.md`, or set it with `/vibestack:setup-vibestack`:
+The two subagents run on your chat model by default. To pick another, add a line to `~/.claude/rules/vibestack-models.md`, or set it with `/setup-vibestack`:
 
 ```text
 pr-brief lanes: sonnet high

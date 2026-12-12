@@ -1,6 +1,6 @@
 ---
 name: pr-brief
-description: "Brief the user on someone else's PR (GitHub) or MR (GitLab) before they review it: what lands, why, what it touches, where it could break near or far from the diff, and the tech debt it adds, with diagrams. Read-only toward the platform and the code. Use for /vibestack:pr-brief, 'brief me on this MR' or 'brief me on PR 123', or before reviewing a teammate's change. Not a line-by-line review."
+description: "Brief the user on someone else's PR (GitHub) or MR (GitLab) before they review it: what lands, why, what it touches, where it could break near or far from the diff, and the tech debt it adds, with diagrams. Read-only toward the platform and the code. Use for 'brief me on this MR' or 'brief me on PR 123', or before reviewing a teammate's change. Not a line-by-line review."
 disable-model-invocation: true
 allowed-tools:
   - Bash("${CLAUDE_SKILL_DIR}/scripts/prepare.sh" *)
@@ -13,9 +13,9 @@ allowed-tools:
 
 Brief the user on a teammate's PR or MR before they review it. The briefing says what lands, why, what it touches, where it could break inside the diff or far from it, and what tech debt it adds. It doesn't review the code line by line.
 
-Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
+Other vibestack skills named here in bold live at `../<name>/SKILL.md` from this file. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since most vibestack skills load only when the user calls them.
 
-In the commands below, `S` stands for `${CLAUDE_SKILL_DIR}/scripts` and `D` for `${CLAUDE_PLUGIN_DATA}`. Write them out in full when you run a command.
+In the commands below, `S` stands for the absolute path of this skill's `scripts` folder and `D` for `${CLAUDE_PLUGIN_DATA}`. Write them out in full when you run a command.
 
 ## Ground rules
 
@@ -28,7 +28,7 @@ In the commands below, `S` stands for `${CLAUDE_SKILL_DIR}/scripts` and `D` for 
 ## Invocation
 
 ```
-/vibestack:pr-brief [<number>|<url>] [--fresh] [--area <area>] [--model <model>] [--effort <effort>] [--publish] [--unlock]
+/pr-brief [<number>|<url>] [--fresh] [--area <area>] [--model <model>] [--effort <effort>] [--publish] [--unlock]
 ```
 
 | Argument | Meaning |
@@ -88,11 +88,11 @@ Then show the result (step 6) with one line on top: reused from the brief of `<b
 With `mode=full`:
 
 1. **Memory.** Claude Code's auto-memory for this repo is in your context as `MEMORY.md`. Read the entries about the touched paths or the subsystems they belong to. Subagents may not see memory, so you pass those entries on.
-2. **Lanes.** Run `"S/lock.sh" step <folder> lanes`. Spawn two subagents in one message, each with `subagent_type: "general-purpose"` and the lane model. Give each its lane file's path, `<inputs>/meta.env`, the worktree, the memory entries, and its output path:
-   - the intent lane: `${CLAUDE_SKILL_DIR}/references/intent-lane.md`, writing `<inputs>/lanes/intent.json`
-   - the impact lane: `${CLAUDE_SKILL_DIR}/references/impact-lane.md`, writing `<inputs>/lanes/impact.json`
+2. **Lanes.** Run `"S/lock.sh" step <folder> lanes`. Spawn two subagents in one message, each with `subagent_type: "general-purpose"` and the lane model. Give each the absolute path of its lane file in this skill's folder, `<inputs>/meta.env`, the worktree, the memory entries, and its output path:
+   - the intent lane: `references/intent-lane.md`, writing `<inputs>/lanes/intent.json`
+   - the impact lane: `references/impact-lane.md`, writing `<inputs>/lanes/impact.json`
 3. **Check the lanes.** Run `"S/node-ts" "S/render.ts" check intent|impact <file>` on each output. A lane that returns no file, or a file that still fails the check, gets one fresh subagent with the same brief. If that one fails too, release the lock and stop, naming the lane. Then run `git -C <worktree> status --porcelain`. Output there means a lane wrote files. Restore the worktree with `git -C <worktree> checkout -- . && git -C <worktree> clean -fd`, and say so in the reply.
-4. **Your part.** Read `<inputs>/diff.patch`, both lane files, and with `delta_from` set, `<previous>/impact.json` and `<inputs>/range-diff.txt`. Write `<inputs>/lanes/parent.json` as `${CLAUDE_SKILL_DIR}/references/report-format.md` describes: the TL;DR, the risk level, the tech debt, where to look, questions for the author, and the delta. Check it with `render.ts check parent`.
+4. **Your part.** Read `<inputs>/diff.patch`, both lane files, and with `delta_from` set, `<previous>/impact.json` and `<inputs>/range-diff.txt`. Write `<inputs>/lanes/parent.json` as this skill's `references/report-format.md` describes: the TL;DR, the risk level, the tech debt, where to look, questions for the author, and the delta. Check it with `render.ts check parent`.
 5. **Humanize.** Run the **humanizer** skill in embedded mode over every prose field of the three files. Keep code, paths, links and identifiers exactly as they are. Check all three files again.
 6. **Render and save.**
    ```
