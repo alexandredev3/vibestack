@@ -1,7 +1,7 @@
 {
   "name": "vibestack",
   "displayName": "vibestack",
-  "version": "0.15.49",
+  "version": "0.15.50",
   "description": "AI Stack for vibe coders. Vibestack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence.",
   "author": {
     "name": "Alexandre Costa"
