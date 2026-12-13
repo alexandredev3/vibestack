@@ -42,7 +42,7 @@ In the commands below, `S` stands for the absolute path of this skill's `scripts
 | `--publish` | also publish the page as a private claude.ai artifact |
 | `--unlock` | take the MR's lock from another session, after a warning and the user's yes |
 
-**Lane model.** For each subagent in this call, use `--model` and `--effort` when given. Otherwise use the `pr-brief lanes` line in `~/.claude/rules/vibestack-models.md`. With no line, or a line of `inherit-parent` or `auto`, omit `model` and `effort` so the lanes run on the parent model. Valid models are `opus`, `sonnet`, `haiku` and `fable`. Valid efforts are `low`, `medium`, `high`, `xhigh` and `max`. An unknown value stops the run before anything else happens, with the valid values listed. Flags last for one call: a later "go deeper" without flags uses the default again.
+**Lane model.** For each subagent in this call, use `--model` and `--effort` when given. Otherwise use the `pr-brief lanes` line in your agent's models file, `~/.config/vibestack/models/<agent>.md`, with `<agent>` the agent you run in (`claude-code`, `codex`, `cursor`, or `antigravity`). In Claude Code, if that file is missing, read `~/.claude/rules/vibestack-models.md`, where older setups wrote it. With no line, or a line of `inherit-parent` or `auto`, omit `model` and `effort` so the lanes run on the parent model. Valid models are `opus`, `sonnet`, `haiku` and `fable`. Valid efforts are `low`, `medium`, `high`, `xhigh` and `max`. An unknown value stops the run before anything else happens, with the valid values listed. Flags last for one call: a later "go deeper" without flags uses the default again.
 
 ## 1. First run: read access
 

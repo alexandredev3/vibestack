@@ -28,11 +28,11 @@ Infer the need from the message and the conversation. A named situation, such as
 
 Check the state that changes the answer, and mention it only when it does:
 
-- No `~/.claude/rules/vibestack-models.md` means `/setup-vibestack` hasn't run for this user, so every role uses its default model.
+- No models file for the user's agent, `~/.config/vibestack/models/<agent>.md`, means `/setup-vibestack` hasn't run in that agent, so every role uses its default model. In Claude Code, a `~/.claude/rules/vibestack-models.md` from an older setup still applies, and running `/setup-vibestack` again moves it.
 - No `verify-*` skill or other app harness in the project means agents have no scripted way to drive the app. Mention `/create-verification-skill` when the question is about proving a change works.
 - No formal verification skill in the project means no property is checked past what tests reach. Mention `/create-formal-verification-skill` when the question is about a race, an invariant, or another case tests rarely hit. When one exists and the code it covers changed after the commit it records as last in sync, mention `/maintain-formal-verification-skill` if the question touches that code.
 
-When the model rule is missing and it matters, ask whether the user wants to pick a model for each role and a reasoning budget now. It matters when the user is new, the question is about setup or cost, or the answer depends on which models run. Ask at most once per chat. If the need is also unclear, ask both questions together. Offer two choices:
+When the models file is missing and it matters, ask whether the user wants to pick a model for each role and a reasoning budget now. It matters when the user is new, the question is about setup or cost, or the answer depends on which models run. Ask at most once per chat. If the need is also unclear, ask both questions together. Offer two choices:
 
 - Now: give them `/setup-vibestack` to type, and answer their question too.
 - Later: answer their question, and add one line saying every role keeps its default model until they run `/setup-vibestack`.
@@ -40,7 +40,7 @@ When the model rule is missing and it matters, ask whether the user wants to pic
 ## Get set up
 
 1. Install the plugin in the agent they use. The [README](../../README.md#install) has the commands for Claude Code, Codex, Cursor, and Antigravity.
-2. Run [`/setup-vibestack`](../setup-vibestack/SKILL.md). It asks for a reasoning budget, maps a model to each role, and writes a rule to `~/.claude/rules/vibestack-models.md`. The rule applies to new chats. Then it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
+2. Run [`/setup-vibestack`](../setup-vibestack/SKILL.md). It asks for a reasoning budget, maps a model to each role, and writes the models file for the agent it runs in, `~/.config/vibestack/models/<agent>.md`. Skills read it on their next run. Then it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Start a real task with `/playbook`, a goal, and a check that can pass or fail.
 
 Installing changes nothing until the user invokes a skill. Only `/setup-vibestack` loads from the user's words. The [README](../../README.md) and the [setup doc](../../docs/setup.md) have the details. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).
@@ -140,7 +140,7 @@ Principles are one-rule skills that `/playbook` reads and cites in its replies. 
 |---|---|
 | The mode stopped applying after a few turns | Context was compacted, which can trim or drop the skill. Start each new task, or resume after compaction, with `/playbook` again. |
 | A question got treated as the next step of the last task | Say "new task", or say the turn doesn't need the mode. |
-| A new model choice had no effect | The rule from `/setup-vibestack` applies to new chats. Start one. |
+| A new model choice had no effect | `/setup-vibestack` writes one file per agent. Run it in the agent where the choice should apply. |
 | Runs cost more than expected | See the cost paragraph under Get set up. |
 | A skill didn't load on its own | Only `/setup-vibestack` loads from the user's words. The others load when the user types them or when `/playbook` runs them, and it doesn't run every skill. |
 | Parallel agents overwrote each other | Give each agent its own worktree. An Agent call with `isolation: "worktree"` does that. |

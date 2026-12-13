@@ -56,7 +56,9 @@ Each agent names plugin skills its own way. These docs write a skill as `/<name>
 | Codex | `$vibestack:<name>` |
 | Cursor, Antigravity | `/<name>` |
 
-Claude Code also prefixes the two subagents, so they're `vibestack:playbook-agent` and `vibestack:comment-sicko` there. `/setup-vibestack` writes your model choices to `~/.claude/rules/vibestack-models.md`.
+Claude Code also prefixes the two subagents, so they're `vibestack:playbook-agent` and `vibestack:comment-sicko` there.
+
+`/setup-vibestack` saves your model choices for the agent you run it in, to `~/.config/vibestack/models/<agent>.md`, such as `claude-code.md` or `cursor.md`. Each agent keeps its own file, since each runs different models.
 
 The skills still assume Claude Code in places. They start subagents with its Agent tool, pick Claude models per role, and read its chat transcripts, so those steps may not work in other agents yet.
 

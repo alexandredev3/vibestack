@@ -63,7 +63,7 @@ It does save up to two facts per run to Claude Code's auto-memory for the repo. 
 
 ## Models
 
-The two subagents run on your chat model by default. To pick another, add a line to `~/.claude/rules/vibestack-models.md`, or set it with `/setup-vibestack`:
+The two subagents run on your chat model by default. To pick another, add a line to your agent's models file, `~/.config/vibestack/models/<agent>.md` (such as `claude-code.md`), or set it with `/setup-vibestack`:
 
 ```text
 pr-brief lanes: sonnet high
