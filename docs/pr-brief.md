@@ -26,7 +26,7 @@ Start it from the clone. This page writes skills as `/<name>`, so type them the 
 | `--publish` | Also publish the page as a private claude.ai artifact. |
 | `--unlock` | Take the PR's lock from another session. It warns you and asks first. |
 
-On the first run it asks whether to add its data folder to `permissions.additionalDirectories` in `~/.claude/settings.json`. With that entry, its subagents can read the brief worktree without a prompt for every file. If you say no, it won't ask again.
+On the first run in Claude Code, the skill asks whether to add its data folder to `permissions.additionalDirectories` in `~/.claude/settings.json`. With that entry, its subagents can read the brief worktree without a prompt for every file. If you say no, it won't ask again. Other agents skip this step.
 
 ## The report
 
@@ -61,11 +61,11 @@ At the end, it offers to go deeper on the areas it skipped. It can also run `/bl
 - Touch your checkout. It reads from its own worktree with git hooks off, so your branch, index and working tree stay as they are.
 - Delete a published artifact. You remove those yourself.
 
-It does save up to two facts per run to Claude Code's auto-memory for the repo. A fact has to hold on the target branch, and the memory entry cites the commit. Suggestions from the brief and behavior that exists only in the PR never get saved. When a brief shows an existing memory entry is wrong, it fixes the entry.
+Only in Claude Code, the skill saves up to two facts per run to the repo's auto-memory. A fact has to hold on the target branch, and the memory entry cites the commit. Suggestions from the brief and behavior that exists only in the PR never get saved. When a brief shows an existing memory entry is wrong, it fixes the entry.
 
 ## Models
 
-The two subagents run on your chat model by default. To pick another, add a line to your agent's models file, `~/.config/vibestack/models/<agent>.md` (such as `claude-code.md`), or set it with `/setup-vibestack`:
+The two subagents run on your chat model by default. To pick another, use `/setup-vibestack` or add a line to `~/.config/vibestack/models/<agent>.md`. Pick a model and reasoning level your agent supports for subagents. This example sets both lanes in `claude-code.md`.
 
 ```text
 pr-brief lanes: sonnet high
@@ -75,13 +75,15 @@ pr-brief lanes: sonnet high
 
 ## Storage and cleanup
 
-Each PR/MR gets one folder, `${CLAUDE_PLUGIN_DATA}/pr-brief/<host>/<repo>/<number>/`. With the plugin installed from this repo, that's under `~/.claude/plugins/data/vibestack-vibestack/`. The latest report is in `current/report.html` and `current/chat.md`.
+Each PR/MR gets one folder, `pr-brief/<host>/<repo>/<number>/`, under the plugin's data directory. Claude Code uses `${CLAUDE_PLUGIN_DATA}`, usually `~/.claude/plugins/data/vibestack-vibestack/`. Other agents use `$XDG_DATA_HOME/vibestack` or `~/.local/share/vibestack` by default. The latest report is in `current/report.html` and `current/chat.md`.
 
 Every run starts with a cleanup. It removes folders untouched for 7 days, and folders for this repo's PRs that are no longer open. It skips folders that an open session has locked. Don't edit these folders by hand.
 
 ## Parallel sessions
 
-You can brief different PRs in separate sessions at the same time. Each PR has its own lock, so a second session on the same PR stops and names the session that holds it. A lock left by a session that has exited is taken over on the next run. When the other session is still open but its run stopped, run the brief again in that session, close it, or pass `--unlock`.
+You can brief different PRs at the same time. Each PR has its own lock. A second run on the same PR stops and reports when the first run started and its last step.
+
+In Claude Code you can restart an interrupted brief in the same session. Once the Claude process exits, the next run can reclaim its lock. Other agents may start a new shell for every command. The brief keeps the lock across those shells until it saves or releases it. If a run was interrupted and you know it has stopped, pass `--unlock` and confirm the takeover.
 
 ## When it stops
 
@@ -90,5 +92,5 @@ You can brief different PRs in separate sessions at the same time. Each PR has i
 | A `gh auth login` or `glab auth login` command | Log in, then run it again. |
 | No remote of this clone points at the repo | Run it from a clone of that repo, or add the remote. |
 | The current branch has no open PR/MR | Pass a number or URL. |
-| Locked by another Claude session | See [Parallel sessions](#parallel-sessions). |
+| Locked by another run | See [Parallel sessions](#parallel-sessions). |
 | The head moved since the saved brief | Run a brief before going deeper. |

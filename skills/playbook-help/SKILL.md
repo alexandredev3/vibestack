@@ -14,7 +14,7 @@ A message that asks for work, such as "use vibestack to fix this bug", is not a 
 
 This file maps questions to the skills that hold the answers. Those files own the details. Read the file you route to before you quote it, and trust it when it disagrees with this map. The links here are relative to this skill's folder. The plugin root is `../..` from this skill's folder. Give the user the file's absolute local path, the plugin root followed by the file's path from it, with the `..` parts resolved.
 
-This file and its references write a command as `/<name>`. When you give the user one, write it the way their agent runs a skill: `/vibestack:<name>` in Claude Code, `$vibestack:<name>` in Codex, and `/<name>` in Cursor and Antigravity.
+This file and its references write a command as `/<name>`. Give the user the invocation for their agent. For plugin skills, use `/vibestack:<name>` in Claude Code, `$vibestack:<name>` in Codex, and `/<name>` in Cursor and Antigravity. Project skills such as `verify-<app>` have no plugin prefix. Use `$verify-<app>` in Codex and `/verify-<app>` elsewhere.
 
 ## Find out what they need
 
@@ -43,7 +43,7 @@ When the models file is missing and it matters, ask whether the user wants to pi
 2. Run [`/setup-vibestack`](../setup-vibestack/SKILL.md). It asks for a reasoning budget, maps a model to each role, and writes the models file for the agent it runs in, `~/.config/vibestack/models/<agent>.md`. Skills read it on their next run. Then it offers once each to generate a verification skill and a formal verification skill for the project, unless the project already has one.
 3. Start a real task with `/playbook`, a goal, and a check that can pass or fail.
 
-Installing changes nothing until the user invokes a skill. Only `/setup-vibestack` loads from the user's words. The [README](../../README.md) and the [setup doc](../../docs/setup.md) have the details. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).
+The agent can select `/setup-vibestack`, `/grill-me` and `/humanizer` from the user's words. The [README](../../README.md) and the [setup doc](../../docs/setup.md) have the details. Offer to word their first prompt with them, per [`references/prompting.md`](references/prompting.md).
 
 If cost is the worry, say where the tokens go and how to spend fewer. vibestack spends extra tokens on subagents and review panels. Rerun `/setup-vibestack` and pick a smaller budget or cheaper models. A role set to `inherit-parent` runs on the chat's model, which saves tokens when the chat runs on a cheaper model. A shorter panel list runs fewer subagents, one for each entry. Save `/playbook` for work that needs rigor.
 
@@ -55,7 +55,7 @@ vibestack installs as a plugin in Claude Code, Codex, Cursor, and Antigravity, a
 
 A skill invoked with `/playbook` stays in the conversation until context is compacted. Start each new task, or resume after compaction, with `/playbook` again.
 
-In Claude Code, link [its skills docs](https://code.claude.com/docs/en/skills#skill-content-lifecycle) when this comes up. Mid-chat, "new task" makes the mode match a fresh playbook. `/playbook` already uses `playbook-agent` for the subagents its playbook steps spawn. To get the same style from a subagent of your own, spawn it with `subagent_type: "vibestack:playbook-agent"`.
+In Claude Code, link [its skills docs](https://code.claude.com/docs/en/skills#skill-content-lifecycle) when this comes up. Mid-chat, "new task" makes the mode match a fresh playbook. `/playbook` already uses `playbook-agent` for the subagents its playbook steps spawn. To get the same style from a subagent of your own, follow the [Subagents section](../playbook/SKILL.md#subagents) for your host.
 
 ## Pick a skill
 
@@ -142,7 +142,7 @@ Principles are one-rule skills that `/playbook` reads and cites in its replies. 
 | A question got treated as the next step of the last task | Say "new task", or say the turn doesn't need the mode. |
 | A new model choice had no effect | `/setup-vibestack` writes one file per agent. Run it in the agent where the choice should apply. |
 | Runs cost more than expected | See the cost paragraph under Get set up. |
-| A skill didn't load on its own | Only `/setup-vibestack` loads from the user's words. The others load when the user types them or when `/playbook` runs them, and it doesn't run every skill. |
+| A skill didn't load on its own | Only `/setup-vibestack`, `/grill-me` and `/humanizer` allow automatic invocation. Call other skills explicitly or use `/playbook` for a workflow that includes them. |
 | Parallel agents overwrote each other | Give each agent its own worktree. An Agent call with `isolation: "worktree"` does that. |
 | An overnight run moved but finished nothing | `/loop` needs a check that can pass or fail, not a duration. |
 | The reply claims success from a green build | Ask for the real command, flow, stored value, or profile. That's the prove-it-works principle. |

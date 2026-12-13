@@ -2,7 +2,7 @@
 
 Swap in the real paths, skills, and done checks. Informal wording works.
 
-Commands are written `/<name>`. Type them the way your agent runs a skill: `/vibestack:<name>` in Claude Code, `$vibestack:<name>` in Codex, and `/<name>` in Cursor and Antigravity.
+For vibestack skills, replace `/<name>` with `/vibestack:<name>` in Claude Code or `$vibestack:<name>` in Codex. Cursor and Antigravity use `/<name>`. Project skills such as `verify-<app>` use `$verify-<app>` in Codex and `/verify-<app>` elsewhere.
 
 ## Understand
 

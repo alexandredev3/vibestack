@@ -30,13 +30,13 @@ To update, run `codex plugin marketplace upgrade vibestack`, then `codex plugin 
 
 ### Cursor
 
-The Cursor editor loads any plugin folder under `~/.cursor/plugins/local/`, so clone vibestack there:
+The editor and `cursor-agent` [load local plugins](https://cursor.com/docs/plugins#test-plugins-locally) from `~/.cursor/plugins/local/` when local imports are allowed. Clone vibestack there.
 
 ```bash
 git clone https://github.com/alexandredev3/vibestack ~/.cursor/plugins/local/vibestack
 ```
 
-Then run **Developer: Reload Window**. The Cursor CLI doesn't read that folder, so start it with `cursor-agent --plugin-dir ~/.cursor/plugins/local/vibestack`. To update, run `git pull` in that folder and reload the window.
+Run **Developer: Reload Window** in the editor or restart `cursor-agent`. To update, run `git pull` in that folder and reload again.
 
 ### Antigravity
 
@@ -60,6 +60,8 @@ Claude Code also prefixes the two subagents, so they're `vibestack:playbook-agen
 
 `/setup-vibestack` saves your model choices for the agent you run it in, to `~/.config/vibestack/models/<agent>.md`, such as `claude-code.md` or `cursor.md`. Each agent keeps its own file, since each runs different models.
 
+If you accept setup's offer to generate a verification skill, it goes in the project's `.claude/skills/` for Claude Code or `.agents/skills/` for Codex, Cursor and Antigravity. Run that skill by its local name, such as `$verify-notes` in Codex or `/verify-notes` in Claude Code.
+
 The skills still assume Claude Code in places. They start subagents with its Agent tool, pick Claude models per role, and read its chat transcripts, so those steps may not work in other agents yet.
 
 ## Work on vibestack
@@ -77,13 +79,19 @@ To try your own edits, install vibestack from a clone instead of from GitHub. Re
 
 ### Keep the manifests in step
 
-`.claude-plugin/plugin.json` holds the plugin's name, version, and description. After you change one of those, add or rename a skill, or hide or show one, run:
+`.claude-plugin/plugin.json` holds the plugin's name, version, and description. [Bump the version for each release](https://code.claude.com/docs/en/plugins/host-marketplace#release-a-new-version) so Claude Code replaces cached installs.
+
+Run `npm ci --prefix scripts` once after cloning and again when the lockfile changes. The YAML parser is only needed for development. After changing shared manifest fields or a skill's name or visibility, run the sync and its checks.
 
 ```bash
 node scripts/sync-packaging.mjs
+node scripts/sync-packaging.mjs --check
+npm test --prefix scripts
 ```
 
-It copies those fields into the Codex, Cursor, and Antigravity manifests. It also writes `agents/openai.yaml` into each skill that sets `disable-model-invocation: true`, because Codex ignores that key and hides a skill only through this file. It fails when a skill's `name` doesn't match its folder, or when skill text uses `${CLAUDE_SKILL_DIR}` or a `/vibestack:` command, since only Claude Code understands those. Add `--check` to report without writing anything.
+The script copies the shared fields into the Codex, Cursor and Antigravity manifests and updates the plugin name in the marketplace entry. The marketplace keeps its own name. For skills with `disable-model-invocation: true`, the script writes the [Codex invocation policy](https://learn.chatgpt.com/docs/build-skills#optional-metadata) to `agents/openai.yaml`. It also checks skill names against their folders and flags Claude-specific paths and commands in skill text. Use `--check` to report differences without writing.
+
+Antigravity loads the first 24,000 bytes of each skill body. Move longer examples into `references/` and link them from the skill. Use [Antigravity tool names](https://antigravity.google/docs/subagents/#frontmatter-configuration-yaml) in YAML lists under `agents/`. Claude Code loads its own tool list for `comment-sicko` from `.claude-plugin/agents/`. When adding an agent, include its path in the [Claude manifest](https://code.claude.com/docs/en/plugins/manifest-reference#path-only-fields).
 
 ## Credits
 

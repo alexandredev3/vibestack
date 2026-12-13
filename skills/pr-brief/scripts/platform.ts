@@ -2,6 +2,7 @@
 // never parse JSON or rename paths themselves.
 //
 // Usage: node-ts platform.ts <command> [args...]
+//   run-id                             a new ID for one brief or follow-up
 //   url <mr-url>                       host, repo, number, kind, platform of a PR/MR URL
 //   remote-key <git-remote-url>        host/repo of a remote, lowercased; empty when local
 //   fields <github|gitlab> <mr.json>   normalized MR fields as key=value lines
@@ -13,6 +14,7 @@
 //   rename <from> <to>                 rename(2), which replaces a symlink in one step
 //
 // Exits 1 on bad input.
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 
 export type Platform = "github" | "gitlab";
@@ -296,6 +298,9 @@ const asPlatform = (p: string | undefined): Platform =>
 function main(argv: string[]) {
   const [cmd, ...rest] = argv;
   switch (cmd) {
+    case "run-id":
+      process.stdout.write(`${randomUUID()}\n`);
+      return;
     case "url": {
       const u = parseMrUrl(rest[0] ?? "");
       if (!u) fail(`not a GitHub PR or GitLab MR URL: ${rest[0] ?? ""}`);

@@ -3,11 +3,13 @@
 # follow-ups (blast-radius, teach) each hold it while they run, so a cleanup
 # or a second session can't change the folder under them.
 #
-# Usage: lock.sh <command> <mr-folder> [options]
+# Usage: lock.sh [--run ID] <command> <mr-folder> [options]
+#   --run ID                         use the run_id from prepare.sh or take
 #   status <folder>                  print lock=free|mine|held, and the owner when held
 #   take <folder> [--step NAME] [--unlock]
 #                                    take the lock; --unlock takes it from a live
-#                                    owner too, so ask the user first
+#                                    owner too, so ask the user first.
+#                                    Prints run_id= for step, status and release.
 #   step <folder> NAME               record what the owner is doing now
 #   release <folder>                 drop the lock if this session holds it
 #
@@ -22,7 +24,8 @@ esac
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 
-cmd=$1
+if [ "$1" = --run ]; then use_run "${2:-}"; shift 2; fi
+cmd=${1:-}
 f=${2:-}
 [ -n "$f" ] || die "missing mr-folder (see -h)"
 shift 2
@@ -50,8 +53,10 @@ take)
 		esac
 	done
 	[ -d "$f" ] || die "no such MR folder: $f"
+	new_run
 	lock_take "$f" "$step" "$force" || held
 	echo "lock=mine"
+	printf 'run_id=%s\n' "$run_id"
 	;;
 step)
 	[ $# -ge 1 ] || die "step needs a name"

@@ -13,7 +13,7 @@ Other vibestack skills named here in bold live at `../<name>/SKILL.md` from this
 
 ### 1. Detect available models
 
-Enumerate the models you can start a subagent on in this session. In Claude Code, they are the `model` values the Agent tool schema lists (`opus`, `sonnet`, `haiku`, `fable`), each with an effort from its `effort` values (`low` through `max`). In another agent, read the models and reasoning levels its subagent tool accepts. That tool's schema is the dependable source. Write a real model as `<model> <effort>`, such as `opus xhigh`, with `<model>` spelled the way that tool takes it. If you cannot detect any, ask the user to paste the models they have access to. Never write a real model you have not confirmed is available. The aliases `inherit-parent` and `auto` are always valid even though they are not detected models.
+Enumerate the models and reasoning levels available to subagents in this session. Use the host's subagent model list when available, or the values its subagent tool schema lists. In Claude Code, use the Agent tool's `model` and `effort` choices. If neither source lists choices, ask the user which models and reasoning levels they can use. Write each confirmed pair as `<model> <effort>` using the host's exact spelling. Apply the same check to every role, including `pr-brief lanes`. The aliases `inherit-parent` and `auto` are always valid.
 
 ### 2. Load current state
 
@@ -71,6 +71,8 @@ pr-brief lanes: inherit-parent
 Tell the user where you wrote the file and that vibestack skills read it on their next run. If step 5 deleted `~/.claude/rules/vibestack-models.md`, say the choices moved. Re-running this skill updates this agent's file only.
 
 ### 7. Offer a verification skill (optional)
+
+For both offers, check the project's skills where this agent loads them. Use `.claude/skills/` in Claude Code and `.agents/skills/` in Codex, Cursor and Antigravity. Also check `.cursor/skills/` in Cursor. If another agent already has a verification skill, reuse its harness where possible.
 
 Check whether the project has a way to drive the real app for proof (a `verify-*` skill, or an existing harness). If not, offer once: "want a project-local verification skill, so agents can drive the app the way a user does and prove changes work? I can generate one now." On yes, read and follow the **create-verification-skill** skill. On no, move on without pushing.
 

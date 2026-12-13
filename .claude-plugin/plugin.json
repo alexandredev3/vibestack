@@ -6,6 +6,10 @@
     "name": "Alexandre Costa"
   },
   "license": "MIT",
+  "agents": [
+    "./.claude-plugin/agents/comment-sicko.md",
+    "./agents/playbook-agent.md"
+  ],
   "keywords": [
     "vibestack",
     "playbook",

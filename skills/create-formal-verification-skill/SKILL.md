@@ -32,7 +32,9 @@ Pick the tool that answers the question at the lowest cost: a model checker, a p
 
 ## Generate the verify skill
 
-Write a project-local skill with frontmatter that names the area and says when to use it. Without frontmatter, the skill never registers. From the skill alone, the next agent must be able to tell whether a change touches the verified code, run the check, tell a real bug from a modeling error, and update the verification when a change is intended. Put the coverage record and the sync commit in the skill, and tell the next agent to move the sync commit forward only after it confirms that the verification describes the code at the new commit. Use this repo's real commands, paths, and nouns, and leave no placeholders.
+Use the project's `.claude/skills/` directory in Claude Code and `.agents/skills/` in Codex, Cursor and Antigravity. Give the skill its own folder and put `SKILL.md` inside. Set the YAML `name` to the folder name and write a `description` that names the area and says when to run the check.
+
+From the skill alone, the next agent must be able to tell whether a change touches the verified code, run the check, tell a real bug from a modeling error, and update the verification when a change is intended. Put the coverage record and the sync commit in the skill, and tell the next agent to move the sync commit forward only after it confirms that the verification describes the code at the new commit. Use this repo's real commands, paths, and nouns, and leave no placeholders.
 
 If the check is a TLA+ model, tell the next agent to read every result with the vibestack [**statechart**](../statechart/SKILL.md) skill. It shows each invariant violation the checker finds as its shortest path in plain words. When the check passes, **statechart** draws a chart of how the system moves between states. Refer to the **statechart** skill by name. Its commands, options, and file paths change between releases and machines, so copy none of them into the generated skill or its scripts.
 

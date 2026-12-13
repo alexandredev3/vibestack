@@ -4,7 +4,8 @@
 # the `current` symlink is replaced by one rename, so current/ always shows a
 # whole brief, old or new, even if the run is killed halfway.
 #
-# Usage: save.sh <mr-folder> <stage-dir> [--keep-lock]
+# Usage: save.sh [--run ID] <mr-folder> <stage-dir> [--keep-lock]
+#   --run ID     use the run_id from prepare.sh
 #   --keep-lock  keep holding the lock after the swap (default: release it)
 #
 # Prints current=, report_md=, report_html= and chat= paths.
@@ -21,6 +22,7 @@ esac
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 
+if [ "${1:-}" = --run ]; then use_run "${2:-}"; shift 2; fi
 f=${1:?}
 stage=${2:-}
 keep=0
