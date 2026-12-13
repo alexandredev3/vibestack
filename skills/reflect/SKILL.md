@@ -14,4 +14,4 @@ Keep a finding only if it will still hold in six months, would change what a fut
 
 Present Accepted (problem, proposal, skill), Rejected (reason) and Backlog, and wait for approval before editing any skill.
 
-Never edit a skill under `plugins/cache/`. Before approval, show its destination, `.claude/skills/<skill>/` or `~/.claude/skills/<skill>/`. After approval, copy the skill folder there and edit the copy. In the copy, point each sibling-skill path at the plugin's skills folder, `${CLAUDE_SKILL_DIR}/..`, so its sibling skills still resolve. Never open a PR or push.
+Never edit a skill under `plugins/cache/`. Before approval, show its destination, `.claude/skills/<skill>/` or `~/.claude/skills/<skill>/`. After approval, copy the skill folder there and edit the copy. In the copy, point each sibling-skill path at the absolute path of the plugin's skills folder, the folder that holds this skill's folder, so its sibling skills still resolve. Never open a PR or push.

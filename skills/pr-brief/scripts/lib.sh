@@ -1,12 +1,9 @@
 # Shared helpers for prepare.sh, lock.sh and save.sh. Source it after setting
 # `here` to the scripts directory; never run it.
 #
-# The lock is a symlink named `lock` in the MR folder. Its target is the
-# owner record, `pid=..;start=..;since=..;step=..;session=..`, so creating it
-# is atomic and reading it is one readlink. The owner is the Claude process
-# (CLAUDE_PID in the Bash tool, else the nearest `claude` ancestor, else the
-# parent shell). A lock whose process ended, or whose PID now belongs to a
-# process with another start time, counts as free.
+# The lock symlink records one run ID across all the run's shell calls.
+# A known long-lived process lets us recover automatically after a crash.
+# A shell PID can't tell us whether the agent is still working.
 
 : "${here:?set here before sourcing lib.sh}"
 
@@ -24,15 +21,26 @@ owner_pid() {
 		case "${comm##*/}" in claude | claude.exe) echo "$p"; return ;; esac
 		p=$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')
 	done
-	echo "$PPID"
 }
 
 proc_start() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' '_' | sed 's/^_//; s/_$//'; }
 
-# owner_record <pid> <step> [since]
+run_id=""
+new_run() {
+	run_id=$(ts run-id) || die "can't allocate a run ID"
+	[ -n "$run_id" ] || die "missing run ID"
+}
+
+use_run() {
+	run_id=${1:-}
+	[ -n "$run_id" ] || die "--run needs a run ID"
+}
+
 owner_record() {
-	printf 'pid=%s;start=%s;since=%s;step=%s;session=%s' \
-		"$1" "$(proc_start "$1")" "${3:-$(now_utc)}" "$2" "${CLAUDE_CODE_SESSION_ID:-}"
+	local pid=$1 start=""
+	[ -z "$pid" ] || start=$(proc_start "$pid")
+	printf 'pid=%s;start=%s;since=%s;session=%s;run=%s;step=%s' \
+		"$pid" "$start" "$(now_utc)" "${CLAUDE_CODE_SESSION_ID:-}" "$run_id" "$2"
 }
 
 # lock_field <record> <key>
@@ -43,16 +51,31 @@ lock_record() { readlink "$1/lock" 2>/dev/null; }
 owner_alive() {
 	local pid start
 	pid=$(lock_field "$1" pid)
+	# Without a stable PID only release, save or an explicit takeover can end the run.
+	if [ -z "$pid" ]; then [ -n "$(lock_field "$1" run)" ]; return; fi
 	start=$(lock_field "$1" start)
-	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+	kill -0 "$pid" 2>/dev/null || return 1
 	[ -z "$start" ] || [ "$(proc_start "$pid")" = "$start" ]
+}
+
+same_process() {
+	local pid
+	pid=$(lock_field "$1" pid)
+	[ -n "$pid" ] && [ "$pid" = "$(owner_pid)" ] &&
+		[ "$(lock_field "$1" session)" = "${CLAUDE_CODE_SESSION_ID:-}" ] && owner_alive "$1"
+}
+
+owns_lock() {
+	if [ -n "$run_id" ]; then [ "$(lock_field "$1" run)" = "$run_id" ]
+	else same_process "$1"
+	fi
 }
 
 # lock_state <folder>: prints free, mine, or held
 lock_state() {
 	local rec
 	rec=$(lock_record "$1") || { echo free; return; }
-	if [ "$(lock_field "$rec" pid)" = "$(owner_pid)" ]; then echo mine
+	if owns_lock "$rec"; then echo mine
 	elif owner_alive "$rec"; then echo held
 	else echo free
 	fi
@@ -60,12 +83,13 @@ lock_state() {
 
 # lock_describe <record>: one line for the stop message
 lock_describe() {
-	local since
+	local since pid
+	pid=$(lock_field "$1" pid)
 	since=$(lock_field "$1" since)
-	printf 'pid %s, since %s, last step: %s' "$(lock_field "$1" pid)" "${since:-unknown}" "$(lock_field "$1" step)"
+	printf '%ssince %s, last step: %s' "${pid:+pid $pid, }" "${since:-unknown}" "$(lock_field "$1" step)"
 }
 
-# lock_take <folder> <step> [force]: 0 taken, 4 held by another live process.
+# lock_take <folder> <step> [force]: 0 taken, 4 held by another run.
 # force=1 is --unlock: it takes the lock from a live owner too.
 lock_take() {
 	local f=$1 step=$2 force=${3:-0} me rec moved tries=0
@@ -75,11 +99,9 @@ lock_take() {
 		tries=$((tries + 1))
 		ln -s "$(owner_record "$me" "$step")" "$f/lock" 2>/dev/null && return 0
 		rec=$(lock_record "$f") || continue
-		if [ "$(lock_field "$rec" pid)" = "$me" ]; then
-			lock_set_step "$f" "$step"
-			return 0
-		fi
-		if [ "$force" = 1 ] || ! owner_alive "$rec"; then
+		# Claude can restart a stopped brief in the same session. Cleanup
+		# must skip even that session's locks.
+		if [ "$force" = 1 ] || ! owner_alive "$rec" || { [ "$step" != cleanup ] && same_process "$rec"; }; then
 			# Another taker can replace the stale lock between our read and our
 			# move. If the record we moved isn't the one we judged, put it back.
 			if mv "$f/lock" "$f/lock.stale.$$" 2>/dev/null; then
@@ -100,9 +122,9 @@ lock_take() {
 lock_set_step() {
 	local f=$1 rec tmp
 	rec=$(lock_record "$f") || return 4
-	[ "$(lock_field "$rec" pid)" = "$(owner_pid)" ] || return 4
+	owns_lock "$rec" || return 4
 	tmp="$f/lock.new.$$"
-	ln -s "$(owner_record "$(owner_pid)" "$2" "$(lock_field "$rec" since)")" "$tmp" &&
+	ln -s "${rec%%;step=*};step=$2" "$tmp" &&
 		mv -f "$tmp" "$f/lock"
 }
 

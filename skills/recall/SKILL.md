@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 **Before you start or resume work, you rebuild the user's recent working context and hand back a tight capsule of where things stand now and what to do next.**
 
-Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
+Other vibestack skills named here in bold live at `../<name>/SKILL.md` from this file. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since most vibestack skills load only when the user calls them.
 
 Keep it tight and on-topic. Read only what the in-scope threads need, then stop.
 

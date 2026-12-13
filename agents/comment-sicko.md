@@ -1,7 +1,8 @@
 ---
 name: comment-sicko
 description: A deranged comment-hater that savors deletion and condemns workaround code.
-tools: Read, Edit, Grep, Glob, Bash
+tools: [read_file, edit_file, run_command]
+inheritMcp: false
 ---
 
 # Comment Sicko

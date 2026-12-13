@@ -287,6 +287,65 @@ expect_eq "save releases the lock" "$("$here/lock.sh" status "$folder" | head -1
 expect_no_file "leftover stages removed" "$folder/stage-broken"
 first_run=$(readlink "$folder/current")
 
+# A host with no identifiable long-lived process starts a new shell for
+# every call. Keep HOME and XDG_DATA_HOME inside the fixture.
+mkdir -p "$tmp/portable-bin" "$tmp/home"
+# A version manager may use HOME to select Node. Resolve its shim first.
+if node_path=$(node -p 'process.execPath' 2>/dev/null); then ln -s "$node_path" "$tmp/portable-bin/node"; fi
+printf '#!/bin/sh\nexit 1\n' >"$tmp/portable-bin/ps"
+chmod +x "$tmp/portable-bin/ps"
+portable() {
+	(cd "$clone" && unset PR_BRIEF_OWNER_PID CLAUDE_PLUGIN_DATA XDG_DATA_HOME &&
+		export PATH="$tmp/portable-bin:$PATH" HOME="$tmp/home" &&
+		bash -c '"$@"; exit $?' sh "$@" 2>&1)
+}
+out=$(portable "$here/prepare.sh" 7)
+expect_rc "portable first run" $? 0 "$out"
+pf=$(val "$out" folder)
+prun=$(val "$out" run_id)
+pstage=$(val "$out" stage)
+expect_eq "portable default folder" "$pf" "$tmp/home/.local/share/vibestack/pr-brief/gitlab.com/team/app/7"
+[ -n "$prun" ] && ok || bad "missing portable run ID"
+out=$(portable "$here/lock.sh" --run "$prun" step "$pf" lanes)
+expect_rc "step in a different shell" $? 0 "$out"
+out=$(portable "$here/prepare.sh" 7)
+expect_rc "concurrent portable brief" $? 4 "$out"
+expect_in "portable lock description" "$out" "last step: lanes"
+case "$out" in *"$prun"*) bad "contender received the run ID" ;; *) ok ;; esac
+out=$(portable "$here/lock.sh" release "$pf")
+expect_rc "portable release without run ID" $? 4 "$out"
+out=$(portable "$here/lock.sh" --run other step "$pf" saving)
+expect_rc "portable step by another run" $? 4 "$out"
+expect_file "portable stage" "$pstage"
+if [ -d "$pstage" ]; then
+	cp -R "$folder/current/." "$pstage/"
+	out=$(portable "$here/save.sh" --run other "$pf" "$pstage")
+	expect_rc "portable save by another run" $? 4 "$out"
+	out=$(portable "$here/save.sh" --run "$prun" "$pf" "$pstage")
+	expect_rc "portable save across shells" $? 0 "$out"
+	expect_file "portable report" "$pf/current/report.html"
+	expect_eq "portable save releases lock" "$(portable "$here/lock.sh" status "$pf")" "lock=free"
+fi
+out=$(portable "$here/lock.sh" take "$pf" --step teach)
+followup=$(val "$out" run_id)
+out=$(portable "$here/prepare.sh" 7 --area shipping)
+expect_rc "follow-up blocks go deeper" $? 4 "$out"
+out=$(portable "$here/prepare.sh" 7 --unlock)
+expect_rc "portable takeover" $? 0 "$out"
+replacement=$(val "$out" run_id)
+out=$(portable "$here/lock.sh" --run "$followup" release "$pf")
+expect_rc "superseded run cannot release new lock" $? 4 "$out"
+out=$(portable "$here/lock.sh" --run "$replacement" release "$pf")
+expect_rc "takeover owner releases across shells" $? 0 "$out"
+out=$(portable env XDG_DATA_HOME="$tmp/xdg" "$here/prepare.sh" --data "" 7 --area shipping)
+expect_rc "portable no saved brief" $? 5 "$out"
+xdg_folder="$tmp/xdg/vibestack/pr-brief/gitlab.com/team/app/7"
+expect_file "portable XDG folder" "$xdg_folder"
+expect_eq "portable failed prepare releases lock" "$(portable "$here/lock.sh" status "$xdg_folder")" "lock=free"
+out=$(portable env CLAUDE_PLUGIN_DATA="$tmp/claude" XDG_DATA_HOME="$tmp/xdg" "$here/prepare.sh" 7 --area shipping)
+expect_rc "Claude no saved brief" $? 5 "$out"
+expect_file "Claude data takes precedence" "$tmp/claude/pr-brief/gitlab.com/team/app/7"
+
 # Nothing moved: reuse.
 out=$(run_prepare "$clone" 7)
 expect_rc "reuse" $? 0 "$out"
@@ -408,7 +467,7 @@ folder10=$(val "$(run_prepare "$clone" 10)" folder)
 echo '[{"iid": 9}]' >"$FAKE_DIR/open-mrs.json"
 head9=$(make_change team/app refs/merge-requests/9/head src/billing/charge.ts 'z')
 gitlab_mr 9 "$head9" "$old_base"
-PR_BRIEF_OWNER_PID=$other "$here/lock.sh" take "$folder8" --step lanes >/dev/null
+followup=$(val "$(portable "$here/lock.sh" take "$folder8" --step lanes)" run_id)
 mkdir -p "$data/pr-brief/gitlab.com/other/lib/3"
 printf 'platform=gitlab\nhost=gitlab.com\nrepo=other/lib\nnumber=3\nkind=mr\n' >"$data/pr-brief/gitlab.com/other/lib/3/mr.env"
 touch -t 202001010000 "$data/pr-brief/gitlab.com/other/lib/3/mr.env"
@@ -425,7 +484,8 @@ expect_file "cleanup keeps a recent folder of another repo" "$data/pr-brief/gitl
 expect_in "removed list" "$out" "gitlab.com/team/app/7"
 if grep -q "other%2Flib" "$FAKE_DIR/calls.log"; then bad "cleanup asked the API about another repo"; else ok; fi
 "$here/lock.sh" release "$(val "$out" folder)" >/dev/null
-PR_BRIEF_OWNER_PID=$other "$here/lock.sh" release "$folder8" >/dev/null
+out=$(portable "$here/lock.sh" --run "$followup" release "$folder8")
+expect_rc "follow-up release after cleanup" $? 0 "$out"
 
 # A worktree made by another clone of the same repo is recreated from this one.
 clone2="$tmp/clone-gl-2"
@@ -562,6 +622,19 @@ out=$(PR_BRIEF_OWNER_PID=$other "$here/lock.sh" release "$lf")
 expect_rc "release by another session" $? 4 "$out"
 "$here/lock.sh" release "$lf" >/dev/null
 expect_eq "released" "$("$here/lock.sh" status "$lf")" "lock=free"
+
+# Two Claude sessions can share a long-lived process. Its live owner can
+# restart a stopped run, invalidating the previous run's ID.
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf")
+first_id=$(val "$out" run_id)
+out=$(CLAUDE_CODE_SESSION_ID=two "$here/lock.sh" take "$lf")
+expect_rc "different session, same process" $? 4 "$out"
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf")
+expect_rc "same session restarts" $? 0 "$out"
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" --run "$first_id" release "$lf")
+expect_rc "old run cannot release the restarted brief" $? 4 "$out"
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" release "$lf")
+expect_rc "Claude process release" $? 0 "$out"
 
 echo "pass=$pass fail=$fail"
 [ $fail = 0 ]

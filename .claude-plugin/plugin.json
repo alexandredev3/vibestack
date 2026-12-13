@@ -1,11 +1,15 @@
 {
   "name": "vibestack",
-  "version": "0.15.49",
+  "version": "0.15.50",
   "description": "AI Stack for vibe coders. Vibestack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence.",
   "author": {
     "name": "Alexandre Costa"
   },
   "license": "MIT",
+  "agents": [
+    "./.claude-plugin/agents/comment-sicko.md",
+    "./agents/playbook-agent.md"
+  ],
   "keywords": [
     "vibestack",
     "playbook",

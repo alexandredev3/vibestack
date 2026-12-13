@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Keep a change from landing as one giant PR or MR. Check whether it needs a split, propose one only when it does, and land the result as a stack of drafts.
 
-Other vibestack skills named here in bold live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one. The scripts live in `${CLAUDE_SKILL_DIR}/scripts/`. Run any of them with `-h` for its usage and output keys, and run `scripts/test.sh` after changing one.
+Other vibestack skills named here in bold live at `../<name>/SKILL.md` from this file. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one. The scripts live in this skill's `scripts/` folder. Run any of them with `-h` for its usage and output keys, and run `scripts/test.sh` after changing one.
 
 Run everything this skill writes through the **humanizer** skill: the proposal, commit messages, and PR/MR titles and descriptions. Add no attribution anywhere: no `Co-Authored-By`, no "Generated with", no tool or model name.
 

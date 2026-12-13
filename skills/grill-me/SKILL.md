@@ -29,7 +29,7 @@ If my instructions say to ask one question at a time, make each round a single q
 
 Finding facts is your job, never mine. When a frontier question needs a fact you can look up in the codebase, the filesystem, or a tool, spawn a subagent with `subagent_type: "general-purpose"` and a fresh context, not a fork, to find it. Don't ask me for anything you could look up yourself. Don't wait on the lookup either: a running lookup is an unsettled prerequisite, so only the questions downstream of it wait for its report. Ask the rest of the frontier now. The decisions are mine. Put each one to me and wait, and never answer one yourself.
 
-Other vibestack skills named here in bold live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. Read and follow that file when a step names one, since the Skill tool can't load them.
+Other vibestack skills named here in bold live at `../<name>/SKILL.md` from this file. Read and follow that file when a step names one, since most vibestack skills load only when the user calls them.
 
 When the plan describes something that moves between states, such as a product flow, a protocol, or a retry loop, run the **statechart** skill after we agree on the states and the rules. Put each bug path it reports in the next round as a question. Run it again once I answer them, until no rule breaks. Keep the final chart and the rules with the plan. If I later ask you to implement it, pass them to **big-bang-merge** so each bug path becomes a test.
 
