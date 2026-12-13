@@ -5,7 +5,8 @@
 //
 // Usage: node-ts render.ts <command> [args...]
 //   check <intent|impact|parent|area> <file.json>
-//       Print each schema error. Exit 1 when there is one.
+//       Print each schema error, including bullets over their word limit.
+//       Exit 1 when there is one.
 //   report --inputs DIR --lanes DIR --stage DIR --folder DIR [--previous DIR]
 //       inputs holds meta.env, numstat.z and threads.json from prepare.sh.
 //       lanes holds intent.json, impact.json and parent.json.
@@ -25,6 +26,7 @@ export type Status = "added" | "modified" | "deleted" | "context";
 export type GNode = { id: string; label: string; status?: Status; risk?: Level | "none"; area?: string };
 export type GEdge = { from: string; to: string; change?: "added" | "removed" | "kept"; label?: string };
 export type Graph = { nodes: GNode[]; edges: GEdge[] };
+export type Bullet = string | { point: string; more: string[] };
 export type Flow = {
   participants: { id: string; label: string }[];
   steps: { from: string; to: string; text: string; fails?: boolean }[];
@@ -32,7 +34,8 @@ export type Flow = {
 export type Risk = {
   id: string;
   title: string;
-  detail: string;
+  detail: Bullet[];
+  check?: string;
   where: string;
   severity: Level;
   confidence: Level;
@@ -42,31 +45,32 @@ export type Risk = {
   flow?: Flow;
 };
 export type Area = { id: string; label: string; paths: string[]; analyzed: boolean };
+export type Source = { label: string; url?: string; read: boolean; note?: string };
 export type Intent = {
-  why: string;
-  gaps?: string[];
-  sources?: { label: string; url?: string; read: boolean; note?: string }[];
+  why: Bullet[];
+  gaps?: Bullet[];
+  sources?: Source[];
 };
 export type Impact = {
-  summary: string;
+  summary: Bullet[];
   areas: Area[];
   changes: Graph;
-  impact: Graph & { text: string };
+  impact: Graph & { text: Bullet[] };
   risks: Risk[];
 };
 export type Parent = {
-  tldr: string;
+  tldr: Bullet[];
   risk: { level: Level; reason: string };
   debt: { text: string; where?: string }[];
   look_first: { where: string; why: string }[];
-  questions: string[];
+  questions: Bullet[];
   delta?: { gone: string[]; new: string[] };
 };
 export type Deeper = {
   area: string;
-  summary: string;
+  summary: Bullet[];
   changes: Graph;
-  impact: Graph & { text?: string };
+  impact: Graph & { text?: Bullet[] };
   risks: Risk[];
 };
 export type Thread = {
@@ -93,6 +97,20 @@ const need = (e: Errors, at: string, ok: boolean, what: string) => {
 const isStr = (v: unknown) => typeof v === "string" && v.trim() !== "";
 const strList = (e: Errors, at: string, v: unknown) => {
   need(e, at, Array.isArray(v) && v.every((x) => typeof x === "string"), "must be a list of strings");
+};
+
+export const LIMITS = { bullet: 35, title: 14, phrase: 15, tldr: 3, lookFirst: 5 };
+const wordCount = (s: string) => s.trim().split(/\s+/).length;
+
+const isBullet = (b: unknown) =>
+  isStr(b) || (isObj(b) && isStr(b.point) && Array.isArray(b.more) && b.more.length > 0 && b.more.every(isStr));
+const bulletItems = (e: Errors, at: string, v: unknown) => {
+  if (!Array.isArray(v)) return void e.push(`${at}: must be a list of bullets`);
+  v.forEach((b, i) => need(e, `${at}[${i}]`, isBullet(b), 'must be a string, or { "point": string, "more": [strings] }'));
+};
+const bullets = (e: Errors, at: string, v: unknown) => {
+  if (!Array.isArray(v) || v.length === 0) return void e.push(`${at}: must be a non-empty list of bullets`);
+  bulletItems(e, at, v);
 };
 
 function checkGraph(e: Errors, at: string, g: unknown, kind: "changes" | "impact") {
@@ -129,7 +147,9 @@ function checkRisks(e: Errors, at: string, v: unknown) {
   v.forEach((r, i) => {
     const a = `${at}[${i}]`;
     if (!isObj(r)) return void e.push(`${a}: must be an object`);
-    for (const k of ["id", "title", "detail", "where"]) need(e, a, isStr(r[k]), `${k} must be a non-empty string`);
+    for (const k of ["id", "title", "where"]) need(e, a, isStr(r[k]), `${k} must be a non-empty string`);
+    bullets(e, `${a}.detail`, r.detail);
+    if (r.check !== undefined) need(e, a, isStr(r.check), "check must be a non-empty string");
     need(e, a, LEVELS.includes(r.severity as string), "severity must be high, medium or low");
     need(e, a, LEVELS.includes(r.confidence as string), "confidence must be high, medium or low");
     need(e, a, typeof r.verified === "boolean", "verified must be true or false");
@@ -157,21 +177,21 @@ function checkRisks(e: Errors, at: string, v: unknown) {
   });
 }
 
-export function check(kind: string, v: unknown): Errors {
+export function shape(kind: string, v: unknown): Errors {
   const e: Errors = [];
   if (!isObj(v)) return [`${kind}: must be a JSON object`];
   if (kind === "intent") {
-    need(e, "why", isStr(v.why), "must be a non-empty string");
-    if (v.gaps !== undefined) strList(e, "gaps", v.gaps);
+    bullets(e, "why", v.why);
+    if (v.gaps !== undefined) bulletItems(e, "gaps", v.gaps);
     if (v.sources !== undefined) {
       if (!Array.isArray(v.sources)) e.push("sources: must be a list");
       else
-        v.sources.forEach((s, i) => {
-          need(e, `sources[${i}]`, isObj(s) && isStr(s.label) && typeof s.read === "boolean", "needs label and read");
-        });
+        v.sources.forEach((s, i) =>
+          need(e, `sources[${i}]`, isObj(s) && isStr(s.label) && typeof s.read === "boolean", "needs label and read"),
+        );
     }
   } else if (kind === "impact") {
-    need(e, "summary", isStr(v.summary), "must be a non-empty string");
+    bullets(e, "summary", v.summary);
     if (!Array.isArray(v.areas) || v.areas.length === 0) e.push("areas: must be a non-empty list");
     else
       v.areas.forEach((a, i) => {
@@ -183,16 +203,16 @@ export function check(kind: string, v: unknown): Errors {
       });
     checkGraph(e, "changes", v.changes, "changes");
     checkGraph(e, "impact", v.impact, "impact");
-    if (isObj(v.impact)) need(e, "impact.text", isStr(v.impact.text), "must be a non-empty string");
+    if (isObj(v.impact)) bullets(e, "impact.text", v.impact.text);
     checkRisks(e, "risks", v.risks);
   } else if (kind === "parent") {
-    need(e, "tldr", isStr(v.tldr), "must be a non-empty string");
+    bullets(e, "tldr", v.tldr);
     need(e, "risk", isObj(v.risk) && LEVELS.includes(v.risk.level as string) && isStr(v.risk.reason), "needs level (high, medium, low) and reason");
     if (!Array.isArray(v.debt)) e.push("debt: must be a list");
     else v.debt.forEach((d, i) => need(e, `debt[${i}]`, isObj(d) && isStr(d.text), "needs text"));
     if (!Array.isArray(v.look_first)) e.push("look_first: must be a list");
     else v.look_first.forEach((d, i) => need(e, `look_first[${i}]`, isObj(d) && isStr(d.where) && isStr(d.why), "needs where and why"));
-    strList(e, "questions", v.questions);
+    bulletItems(e, "questions", v.questions);
     if (v.delta !== undefined) {
       if (!isObj(v.delta)) e.push("delta: must be an object");
       else {
@@ -202,12 +222,73 @@ export function check(kind: string, v: unknown): Errors {
     }
   } else if (kind === "area") {
     need(e, "area", isStr(v.area), "must name the area id");
-    need(e, "summary", isStr(v.summary), "must be a non-empty string");
+    bullets(e, "summary", v.summary);
     checkGraph(e, "changes", v.changes, "changes");
     checkGraph(e, "impact", v.impact, "impact");
+    if (isObj(v.impact) && v.impact.text !== undefined) bullets(e, "impact.text", v.impact.text);
     checkRisks(e, "risks", v.risks);
   } else e.push(`unknown kind ${kind}: use intent, impact, parent or area`);
   return e;
+}
+
+function overLimits(kind: string, v: Record<string, unknown>): Errors {
+  const e: Errors = [];
+  const capWords = (at: string, s: unknown, max: number) => {
+    if (typeof s === "string" && wordCount(s) > max) e.push(`${at}: ${wordCount(s)} words, over the ${max}-word limit`);
+  };
+  const capBullets = (at: string, items: unknown, most = Infinity) => {
+    if (!Array.isArray(items)) return;
+    if (items.length > most) e.push(`${at}: ${items.length} bullets, over the limit of ${most}`);
+    items.forEach((b, i) => {
+      if (!isObj(b)) return capWords(`${at}[${i}]`, b, LIMITS.bullet);
+      capWords(`${at}[${i}].point`, b.point, LIMITS.bullet);
+      if (Array.isArray(b.more)) b.more.forEach((m, j) => capWords(`${at}[${i}].more[${j}]`, m, LIMITS.bullet));
+    });
+  };
+  const each = (items: unknown, fn: (x: Record<string, unknown>, i: number) => void) => {
+    if (Array.isArray(items)) items.forEach((x, i) => isObj(x) && fn(x, i));
+  };
+  if (kind === "intent") {
+    capBullets("why", v.why);
+    capBullets("gaps", v.gaps);
+    each(v.sources, (s, i) => capWords(`sources[${i}].note`, s.note, LIMITS.phrase));
+  } else if (kind === "impact" || kind === "area") {
+    capBullets("summary", v.summary);
+    if (isObj(v.impact)) capBullets("impact.text", v.impact.text);
+    each(v.risks, (r, i) => {
+      capWords(`risks[${i}].title`, r.title, LIMITS.title);
+      capBullets(`risks[${i}].detail`, r.detail);
+      capWords(`risks[${i}].check`, r.check, LIMITS.bullet);
+    });
+  } else if (kind === "parent") {
+    capBullets("tldr", v.tldr, LIMITS.tldr);
+    if (isObj(v.risk)) capWords("risk.reason", v.risk.reason, LIMITS.phrase);
+    each(v.debt, (d, i) => capWords(`debt[${i}].text`, d.text, LIMITS.bullet));
+    if (Array.isArray(v.look_first) && v.look_first.length > LIMITS.lookFirst)
+      e.push(`look_first: ${v.look_first.length} places, over the limit of ${LIMITS.lookFirst}`);
+    each(v.look_first, (d, i) => capWords(`look_first[${i}].why`, d.why, LIMITS.bullet));
+    capBullets("questions", v.questions);
+    if (isObj(v.delta)) {
+      capBullets("delta.gone", v.delta.gone);
+      capBullets("delta.new", v.delta.new);
+    }
+  }
+  return e;
+}
+
+export function check(kind: string, v: unknown): Errors {
+  const errors = shape(kind, v);
+  return isObj(v) ? [...errors, ...overLimits(kind, v)] : errors;
+}
+
+export function upgradeBrief(v: unknown): unknown {
+  if (!isObj(v)) return v;
+  const asList = (x: unknown) => (typeof x === "string" ? [x] : x);
+  const out: Record<string, unknown> = { ...v };
+  for (const k of ["why", "summary", "tldr"]) if (k in v) out[k] = asList(v[k]);
+  if (isObj(v.impact) && "text" in v.impact) out.impact = { ...v.impact, text: asList(v.impact.text) };
+  if (Array.isArray(v.risks)) out.risks = v.risks.map((r) => (isObj(r) ? { ...r, detail: asList(r.detail) } : r));
+  return out;
 }
 
 // ---------- Mermaid ----------
@@ -283,20 +364,6 @@ export function flowChart(f: Flow): string | null {
     lines.push(`  ${a}${s.fails ? "-x" : "->>"}${b}: ${seqEnt(s.text)}`);
   }
   return lines.join("\n");
-}
-
-const axisLabel = (s: string) => `"${clip(s, 30).replace(/["\\]/g, "'").replace(/%/g, " pct") || "?"}"`;
-
-export function sizeChart(rows: { label: string; lines: number }[]): string | null {
-  if (rows.length < 3) return null;
-  const top = rows.slice(0, 12);
-  return [
-    "xychart-beta",
-    '  title "Lines changed per area"',
-    `  x-axis [${top.map((r) => axisLabel(r.label)).join(", ")}]`,
-    '  y-axis "Lines"',
-    `  bar [${top.map((r) => r.lines).join(", ")}]`,
-  ].join("\n");
 }
 
 // ---------- size ----------
@@ -392,6 +459,40 @@ const code = (s: string) => `\`${s.replace(/`/g, "'")}\``;
 
 type Section = { md: string; chat: string };
 const text = (s: string): Section => ({ md: s, chat: s });
+const list = (items: string[]) => items.map((s) => `- ${s}`).join("\n");
+const pointOf = (b: Bullet) => (typeof b === "string" ? b : b.point);
+const bulleted = (items: Bullet[]): Section => ({
+  md: items
+    .map((b) =>
+      typeof b === "string"
+        ? `- ${b}`
+        : `- ${b.point}\n  <details><summary>More</summary>\n\n${b.more.map((m) => `  - ${m}`).join("\n")}\n\n  </details>`,
+    )
+    .join("\n"),
+  chat: list(items.map(pointOf)),
+});
+const cat = (...parts: (string | Section)[]): Section => ({
+  md: parts.map((p) => (typeof p === "string" ? p : p.md)).join(""),
+  chat: parts.map((p) => (typeof p === "string" ? p : p.chat)).join(""),
+});
+const cell = (s: string) => s.replace(/[\r\n]+/g, " ").replace(/\|/g, "\\|");
+const TOP_AREAS = 12;
+const BAR_CHARS = 20;
+const FULL_BLOCK = "█";
+const PARTIAL_BLOCKS = "▏▎▍▌▋▊▉";
+export function sizeTable(rows: { label: string; lines: number }[]): string | null {
+  if (rows.length < 3) return null;
+  const top = rows.slice(0, TOP_AREAS);
+  const rest = rows.slice(TOP_AREAS);
+  if (rest.length) top.push({ label: `Other (${plural(rest.length, "area")})`, lines: rest.reduce((n, r) => n + r.lines, 0) });
+  const most = Math.max(...top.map((r) => r.lines), 1);
+  const bar = (n: number) => {
+    const eighths = Math.max(1, Math.round((n / most) * BAR_CHARS * 8));
+    return FULL_BLOCK.repeat(Math.floor(eighths / 8)) + (eighths % 8 ? PARTIAL_BLOCKS[(eighths % 8) - 1] : "");
+  };
+  return ["| Area | Lines | |", "|---|--:|---|", ...top.map((r) => `| ${cell(r.label) || "?"} | ${r.lines} | ${bar(r.lines)} |`)].join("\n");
+}
+
 const diagram = (mermaid: string | null, summary: string): Section | null =>
   mermaid ? { md: `\`\`\`mermaid\n${mermaid}\n\`\`\``, chat: `_Diagram: ${summary} (in report.html)._` } : null;
 
@@ -403,6 +504,20 @@ function graphSummary(g: Graph, what: string) {
   }
   const parts = [...counts.entries()].map(([k, n]) => `${n} ${k}`);
   return `${plural(g.nodes.length, what)} (${parts.join(", ")})`;
+}
+
+function sources(all: Source[]): Section {
+  const unread = all.filter((s) => !s.read);
+  const head = `Sources: ${all.length - unread.length} read${unread.length ? `, ${unread.length} not read` : ""}`;
+  const items = all.map((s) => {
+    const label = s.url ? `[${s.label}](<${s.url}>)` : s.label;
+    return `${label}${s.read ? "" : " (not read)"}${s.note ? `: ${s.note}` : ""}`;
+  });
+  const missing = unread.map((s) => (s.note ? `${s.label} (${s.note})` : s.label)).join("; ");
+  return {
+    md: `<details>\n<summary>${head}</summary>\n\n${list(items)}\n\n</details>`,
+    chat: `${head}${missing ? `. Not read: ${missing}` : ""}. The full list is in report.html.`,
+  };
 }
 
 export type Built = { md: string; chat: string; state: Record<string, unknown> };
@@ -465,39 +580,40 @@ export function build(opts: {
   }
 
   const tag = `Size ${size.label} (${plural(size.lines, "line")}, ${plural(size.areas, "area")}) · Risk ${parent.risk.level}: ${parent.risk.reason}`;
-  push(text(`## TL;DR\n${parent.tldr}\n\n${code(tag)}`));
-  push(diagram(sizeChart(size.rows), `lines changed per area, largest ${size.rows[0]?.label ?? ""}`));
+  push(cat(`## TL;DR\n${code(tag)}\n\n`, bulleted(parent.tldr)));
+  const sizes = sizeTable(size.rows);
+  if (sizes) push(text(sizes));
 
-  const why = [`## Why\n${intent.why}`];
-  if (intent.gaps?.length) why.push(`Gaps between the intent and the diff:\n${intent.gaps.map((g) => `- ${g}`).join("\n")}`);
-  if (intent.sources?.length)
-    why.push(
-      `Sources:\n${intent.sources
-        .map((s) => {
-          const label = s.url ? `[${s.label}](${s.url})` : s.label;
-          return `- ${label}${s.read ? "" : " (not read)"}${s.note ? `: ${s.note}` : ""}`;
-        })
-        .join("\n")}`,
-    );
-  push(text(why.join("\n\n")));
+  push(
+    cat(
+      "## Why\n",
+      bulleted(intent.why),
+      ...(intent.gaps?.length ? ["\n\n### Gaps between the intent and the diff\n", bulleted(intent.gaps)] : []),
+    ),
+  );
+  if (intent.sources?.length) push(sources(intent.sources));
 
-  push(text(`## What changes\n${impact.summary}`));
+  push(cat("## What changes\n", bulleted(impact.summary)));
   push(diagram(changesChart(impact.changes), graphSummary(impact.changes, "module")));
 
-  push(text(`## Impact\n${impact.impact.text}`));
+  push(cat("## Impact\n", bulleted(impact.impact.text)));
   const changed = new Set(impact.changes.nodes.filter((n) => n.status !== "context").map((n) => n.id));
   push(diagram(impactChart(impact.impact, changed), graphSummary(impact.impact, "node")));
 
   const risks = [...impact.risks].sort((a, b) => LEVELS.indexOf(a.severity) - LEVELS.indexOf(b.severity));
   if (risks.length === 0) push(text("## Where it could break\nNo risk found beyond the diff."));
   else {
-    push(text("## Where it could break"));
-    for (const r of risks) {
+    const rows = risks.map(
+      (r, i) => `| ${i + 1} | ${cell(r.title)} | ${r.severity} | ${r.confidence}${r.verified ? ", verified" : ""} |`,
+    );
+    push(text(["## Where it could break", "| # | Risk | Severity | Confidence |", "|---|---|---|---|", ...rows].join("\n")));
+    risks.forEach((r, i) => {
       const facts = [code(r.where), `severity ${r.severity}`, `confidence ${r.confidence}`, r.verified ? "verified" : "unverified"];
-      const raised = r.already_raised ? ` Already raised: ${r.already_raised}` : "";
-      push(text(`- **${r.title}** (${facts.join(", ")}). ${r.detail}${raised}`));
+      if (r.already_raised) facts.push(`[already raised](<${r.already_raised}>)`);
+      const body = [...r.detail, ...(r.check ? [`To check: ${r.check}`] : [])];
+      push(cat(`### ${i + 1}. ${r.title}\n${facts.join(" · ")}\n\n`, bulleted(body)));
       if (r.severity === "high" && r.flow) push(diagram(flowChart(r.flow), `the failing path for "${clip(r.title, 50)}"`));
-    }
+    });
   }
 
   push(
@@ -509,16 +625,18 @@ export function build(opts: {
   );
 
   const look = ["## Where to look"];
-  for (const l of parent.look_first) look.push(`- ${code(l.where)}: ${l.why}`);
+  if (parent.look_first.length) look.push(list(parent.look_first.map((l) => `${code(l.where)}: ${l.why}`)));
   const open = threads.filter((t) => t.resolvable && !t.resolved);
-  if (meta.threads === "unavailable") look.push("", "The review threads couldn't be read in this run.");
-  else if (open.length) {
-    look.push("", `Open threads (${open.length}):`);
-    for (const t of open) look.push(`- ${t.author}: ${t.summary}${t.url ? ` (${t.url})` : ""}`);
-  }
-  if (meta.threads_truncated === "yes") look.push("", "Only the first page of threads was read; the PR has more.");
-  if (parent.questions.length) look.push("", "Questions for the author:", ...parent.questions.map((q) => `- ${q}`));
-  push(text(look.join("\n")));
+  if (meta.threads === "unavailable") look.push("The review threads couldn't be read in this run.");
+  else if (open.length)
+    look.push(`### Open threads (${open.length})\n${list(open.map((t) => `${t.author}: ${t.summary}${t.url ? ` (${t.url})` : ""}`))}`);
+  if (meta.threads_truncated === "yes") look.push("Only the first page of threads was read; the PR has more.");
+  push(
+    cat(
+      look.join("\n\n"),
+      ...(parent.questions.length ? ["\n\n### Questions for the author\n", bulleted(parent.questions)] : []),
+    ),
+  );
 
   if (notAnalyzed.length)
     push(
@@ -564,6 +682,9 @@ export function html(template: string, title: string, md: string): string {
 
 // ---------- merge-area ----------
 
+const labeled = (label: string, b: Bullet): Bullet =>
+  typeof b === "string" ? `${label}: ${b}` : { ...b, point: `${label}: ${b.point}` };
+
 export function mergeArea(impact: Impact, deeper: Deeper): Impact {
   const area = impact.areas.find((a) => a.id === deeper.area);
   if (!area) throw new Error(`area ${deeper.area} is not in impact.json`);
@@ -581,12 +702,12 @@ export function mergeArea(impact: Impact, deeper: Deeper): Impact {
   ];
   return {
     ...impact,
-    summary: `${impact.summary}\n\n${area.label}: ${deeper.summary}`,
+    summary: [...impact.summary, ...deeper.summary.map((b) => labeled(area.label, b))],
     areas: impact.areas.map((a) => (a.id === deeper.area ? { ...a, analyzed: true } : a)),
     changes: mergeGraph(impact.changes, deeper.changes),
     impact: {
       ...mergeGraph(impact.impact, deeper.impact),
-      text: deeper.impact.text ? `${impact.impact.text}\n\n${deeper.impact.text}` : impact.impact.text,
+      text: [...impact.impact.text, ...(deeper.impact.text ?? [])],
     },
     risks,
   };
@@ -620,11 +741,11 @@ const readJson = <T>(file: string): T => {
   }
 };
 
-const checked = <T>(kind: string, file: string): T => {
-  const v = readJson<T>(file);
-  const errors = check(kind, v);
+const readBrief = <T>(kind: string, file: string): T => {
+  const v = upgradeBrief(readJson<unknown>(file));
+  const errors = shape(kind, v);
   if (errors.length) fail(`${file} does not match the ${kind} schema:\n  ${errors.join("\n  ")}`);
-  return v;
+  return v as T;
 };
 
 function main(argv: string[]) {
@@ -640,7 +761,7 @@ function main(argv: string[]) {
   if (cmd === "merge-area") {
     const f = flags(rest);
     if (!f.impact || !f.area || !f.out) fail("usage: merge-area --impact FILE --area FILE --out FILE");
-    const merged = mergeArea(checked<Impact>("impact", f.impact), checked<Deeper>("area", f.area));
+    const merged = mergeArea(readBrief<Impact>("impact", f.impact), readBrief<Deeper>("area", f.area));
     fs.writeFileSync(f.out, `${JSON.stringify(merged, null, 2)}\n`);
     return;
   }
@@ -648,9 +769,9 @@ function main(argv: string[]) {
     const f = flags(rest);
     for (const k of ["inputs", "lanes", "stage", "folder"]) if (!f[k]) fail(`report needs --${k}`);
     const meta = parseMeta(fs.readFileSync(path.join(f.inputs, "meta.env"), "utf8"));
-    const intent = checked<Intent>("intent", path.join(f.lanes, "intent.json"));
-    const impact = checked<Impact>("impact", path.join(f.lanes, "impact.json"));
-    const parent = checked<Parent>("parent", path.join(f.lanes, "parent.json"));
+    const intent = readBrief<Intent>("intent", path.join(f.lanes, "intent.json"));
+    const impact = readBrief<Impact>("impact", path.join(f.lanes, "impact.json"));
+    const parent = readBrief<Parent>("parent", path.join(f.lanes, "parent.json"));
     const numstat = path.join(f.inputs, "numstat.z");
     const files = fs.existsSync(numstat) ? parseNumstat(fs.readFileSync(numstat, "utf8")) : [];
     const threadsFile = path.join(f.inputs, "threads.json");

@@ -1,5 +1,8 @@
 {
-  "why": "Payment webhooks fail when the provider retries during a deploy. The MR adds retry with backoff and moves the signature check into shared middleware, per issue #482.",
+  "why": [
+    "Payment webhooks fail when the provider retries during a deploy (issue #482).",
+    "The MR adds retries with backoff and moves the signature check into shared middleware."
+  ],
   "gaps": [
     "The issue asks for retries on payment webhooks only, but the middleware also wraps /webhooks/shipping."
   ],
