@@ -702,6 +702,34 @@ out=$(TZ=EST5 PR_BRIEF_OWNER_PID=$other "$here/lock.sh" status "$lf")
 expect_line "a different timezone cannot free a live lock" "$out" "lock=held"
 "$here/lock.sh" release "$lf" >/dev/null
 
+# A clock change can shift the start time ps reports for a live owner.
+out=$("$here/lock.sh" take "$lf" --step brief)
+clock_id=$(val "$out" run_id)
+shifted=$(readlink "$lf/lock" | sed 's/start_utc=[^;]*/start_utc=Thu_Jan_1_00:00:00_1970/')
+rm "$lf/lock"
+ln -s "$shifted" "$lf/lock"
+expect_eq "a shifted start time keeps the run's lock" "$("$here/lock.sh" --run "$clock_id" status "$lf")" "lock=mine"
+out=$("$here/lock.sh" --run "$clock_id" step "$lf" lanes)
+expect_rc "a shifted start time lets the run continue" $? 0 "$out"
+out=$("$here/lock.sh" --run other step "$lf" lanes)
+expect_rc "a shifted start time gives another run nothing" $? 4 "$out"
+out=$("$here/lock.sh" --run "$clock_id" release "$lf")
+expect_rc "a shifted start time lets the run release" $? 0 "$out"
+expect_eq "the run's release removes the lock" "$(readlink "$lf/lock" 2>/dev/null)" ""
+rm -f "$lf/lock"
+
+# The previous release wrote the session after the step.
+ln -s "pid=$$;start=local;since=2020-01-01T00:00:00Z;step=brief;session=one" "$lf/lock"
+CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" step "$lf" lanes >/dev/null
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" step "$lf" saving)
+expect_rc "a legacy lock records a second step" $? 0 "$out"
+expect_eq "a step replaces only the step and its time" "$(readlink "$lf/lock" | sed 's/updated=[^;]*/updated=T/g')" \
+	"pid=$$;start=local;since=2020-01-01T00:00:00Z;session=one;step=saving;updated=T"
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" release "$lf")
+expect_rc "a legacy lock is released after a step" $? 0 "$out"
+expect_eq "the legacy release removes the lock" "$(readlink "$lf/lock" 2>/dev/null)" ""
+rm -f "$lf/lock"
+
 # A sandbox can pass through CLAUDE_PID while hiding that process from both
 # ps and kill -0. Use a reaped PID to simulate an invisible host process.
 sandbox_folder="$tmp/sandbox"

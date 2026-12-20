@@ -83,6 +83,9 @@ owner_alive() {
 		fi
 		return
 	fi
+	# A clock change can shift the start time ps reports. A matching run ID
+	# already proves the PID wasn't reused.
+	if [ -n "$run_id" ] && [ "$(lock_field "$1" run)" = "$run_id" ]; then return 0; fi
 	# Older records used local time and locale, so a mismatch can't prove PID reuse.
 	start=$(lock_field "$1" start_utc)
 	[ -n "$start" ] || return 0
@@ -170,11 +173,13 @@ lock_take() {
 
 # lock_set_step <folder> <step>: owner only, keeps the since time.
 lock_set_step() {
-	local f=$1 rec tmp
+	local f=$1 rec tmp kept
 	rec=$(lock_record "$f") || return 4
 	owner_alive "$rec" && owns_lock "$f" "$rec" || return 4
+	# Older records put the session after the step, so keep every other field.
+	kept=$(printf '%s' "$rec" | tr ';' '\n' | grep -Ev '^(step|updated)=' | paste -sd ';' -)
 	tmp="$f/lock.new.$$"
-	ln -s "${rec%%;step=*};step=$2;updated=$(now_utc)" "$tmp" &&
+	ln -s "$kept;step=$2;updated=$(now_utc)" "$tmp" &&
 		mv -f "$tmp" "$f/lock"
 }
 
