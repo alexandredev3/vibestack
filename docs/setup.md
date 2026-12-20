@@ -23,6 +23,8 @@ Other [Agent Plugins clients](https://agent-plugins.org/compatible-clients) cont
 
 ## Upgrading from the old Claude Code rule
 
+Roles without an override now inherit the parent model and reasoning level. Code, prose and judgment previously defaulted to `opus xhigh`. The `arena` and `interrogate` panels still start three workers by default, but all three now inherit the parent model. To keep the previous mix of `fable high`, `opus high` and `sonnet high`, set `arena runners` and `interrogate reviewers` explicitly in [setup](../skills/setup-vibestack/SKILL.md) if your host supports those choices.
+
 Vibestack uses `~/.claude/rules/vibestack-models.md` only when `claude-code.md` is missing. Setup leaves the old rule intact. Claude Code can still [load it at startup](https://code.claude.com/docs/en/memory#user-level-rules), so conflicting choices may reach the same session. After verifying your settings in `claude-code.md`, move the old file outside `~/.claude/rules/` and start a new session.
 
 ## Work on the plugin

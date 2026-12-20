@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
-import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { accessSync, constants, existsSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve, sep } from "node:path";
 
 const root = resolve(import.meta.dir, "..");
@@ -44,6 +46,28 @@ test("the shell can launch skill tools from a fresh checkout", () => {
     "big-bang-merge/scripts/naming-samples.sh",
     "big-bang-merge/scripts/open-stack.sh",
   ]) accessSync(join(root, "skills", path), constants.X_OK);
+});
+
+test("the worktree audit separates missing checkouts from tracked edits", () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "audit-")));
+  const env = { ...process.env, PATH: `${cwd}:${process.env.PATH}`, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+  const git = (...args: string[]) => execFileSync("git", args, { cwd, env });
+  try {
+    for (const cli of ["origin", "gh"]) writeFileSync(join(cwd, cli), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+    git("init", "-q", "-b", "main", "repo");
+    writeFileSync(join(cwd, "repo/file"), "original");
+    git("-C", "repo", "add", "file");
+    git("-C", "repo", "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "initial");
+    for (const name of ["gone", "has edits"]) git("-C", "repo", "worktree", "add", "-q", "--detach", `../${name}`);
+    renameSync(join(cwd, "gone"), join(cwd, "moved"));
+    writeFileSync(join(cwd, "has edits/file"), "changed");
+    const script = join(root, "skills/playbook/scripts/worktree-audit.sh");
+    const audit = execFileSync("bash", [script, "-b", "main", "repo"], { cwd, env, encoding: "utf8" });
+    expect(audit).toContain(`\tmissing\t?\t-\thold-unknown\t${cwd}/gone\n`);
+    expect(audit).toContain(`\twip:1\tdetached\t-\thold-wip\t${cwd}/has edits\n`);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test("every skill has matching discovery and invocation settings", () => {

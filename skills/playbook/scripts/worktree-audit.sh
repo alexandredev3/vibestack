@@ -64,6 +64,10 @@ printf "SIZE\tAGE\tMERGED\tDIRTY\tREMOTE\tPR\tBUCKET\tWORKTREE\n"
 
 # Skip the main worktree on the first line. Paths can contain spaces.
 git worktree list --porcelain | sed -n '1d; s/^worktree //p' | while IFS= read -r wt; do
+	if [ ! -d "$wt" ] || [ ! -e "$wt/.git" ]; then
+		printf '%s\t?\t?\tmissing\t?\t-\thold-unknown\t%s\n' - "$wt"
+		continue
+	fi
 	size=$(du -sh "$wt" 2>/dev/null | awk '{print $1}')
 	head=$(git -C "$wt" rev-parse HEAD 2>/dev/null)
 	head_ts=$(git -C "$wt" log -1 --format='%ct' HEAD 2>/dev/null || echo 0)
@@ -92,7 +96,8 @@ git worktree list --porcelain | sed -n '1d; s/^worktree //p' | while IFS= read -
 	[ -z "$pr" ] && pr="-"
 
 	case "$dirty:$pr" in
-	wip:*|unknown:*) bucket=hold-wip ;;
+	wip:*) bucket=hold-wip ;;
+	unknown:*) bucket=hold-unknown ;;
 	*/open|*/draft) bucket=hold-open-pr ;;
 	*/merged) bucket=verify-usage ;;
 	*) if [ "$merged" = YES ]; then bucket=verify-usage; else bucket=review; fi ;;

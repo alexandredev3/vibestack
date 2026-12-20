@@ -73,11 +73,11 @@ Every run starts with a cleanup. It removes folders untouched for 7 days, and fo
 
 You can brief different PRs at the same time. Each PR has its own lock. A second run on the same PR stops and reports when the first run started and its last step.
 
-In Claude Code you can restart an interrupted brief in the same session. [`/clear` changes the session ID](https://code.claude.com/docs/en/env-vars#:~:text=CLAUDE_CODE_SESSION_ID), so the new session can still see “locked by another run” while the original process is alive. Once that process exits, the next run can reclaim its lock.
+When Claude Code's process is visible, you can restart an interrupted brief in the same session. [`/clear` changes the session ID](https://code.claude.com/docs/en/env-vars#:~:text=CLAUDE_CODE_SESSION_ID), so the new session can still see “locked by another run” while the original process is alive. Once that process exits, the next run can reclaim its lock.
 
-On hosts without a stable process ID, the lock lasts across shell calls. It expires after 7 days without a recorded step.
+If the host has no stable process ID or a sandbox hides it when the run starts, the run ID keeps the lock across shell calls. It expires after 7 days without a recorded step.
 
-On any host, if you know the previous run has stopped, pass `--unlock` and confirm the takeover when prompted.
+Finish a `teach` or `blast-radius` follow-up before starting another run on the same PR, even in the same session. Use `--unlock` only after confirming the previous run has stopped. A forced takeover during a write can let the previous run overwrite the new lock or report.
 
 ## When it stops
 

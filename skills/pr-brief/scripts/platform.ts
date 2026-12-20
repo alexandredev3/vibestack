@@ -3,6 +3,7 @@
 //
 // Usage: node-ts platform.ts <command> [args...]
 //   run-id                             a new ID for one brief or follow-up
+//   process-ended <pid>                distinguish a missing process from a denied probe
 //   older-than <UTC time> <minutes>    yes only when the time is known to be older
 //   url <mr-url>                       host, repo, number, kind, platform of a PR/MR URL
 //   remote-key <git-remote-url>        host/repo of a remote, lowercased; empty when local
@@ -302,6 +303,18 @@ function main(argv: string[]) {
     case "run-id":
       process.stdout.write(`${randomUUID()}\n`);
       return;
+    case "process-ended": {
+      try {
+        process.kill(Number(rest[0]), 0);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+          process.stdout.write("yes\n");
+          return;
+        }
+      }
+      process.stdout.write("no\n");
+      return;
+    }
     case "older-than": {
       const [time = "", minutes] = rest;
       const stamp = new Date(time);

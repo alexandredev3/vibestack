@@ -381,9 +381,12 @@ rm -rf "$folder/stage-nolock"
 out=$(run_prepare "$clone" 7 --fresh)
 expect_line "--fresh" "$out" "mode=full"
 expect_line "--fresh" "$out" "delta_from="
+interrupted=$(val "$out" run_id)
 
 out=$(run_prepare "$clone" 7 --area shipping)
 expect_rc "go deeper" $? 0 "$out"
+outdated=$("$here/lock.sh" --run "$interrupted" release "$folder")
+expect_rc "interrupted brief cannot release its replacement" $? 4 "$outdated"
 expect_line "go deeper" "$out" "mode=deeper"
 expect_line "go deeper" "$out" "area=shipping"
 "$here/node-ts" "$here/render.ts" merge-area --impact "$folder/current/impact.json" \
@@ -648,6 +651,24 @@ expect_rc "release by another session" $? 4 "$out"
 "$here/lock.sh" release "$lf" >/dev/null
 expect_eq "released" "$("$here/lock.sh" status "$lf")" "lock=free"
 
+# A sandbox can pass through CLAUDE_PID while hiding that process from both
+# ps and kill -0. Use a reaped PID to simulate an invisible host process.
+sandbox_folder="$tmp/sandbox"
+mkdir "$sandbox_folder"
+out=$(portable env CLAUDE_PID="$dead" "$here/lock.sh" take "$sandbox_folder" --step brief)
+expect_rc "sandbox takes the lock" $? 0 "$out"
+sandbox_id=$(val "$out" run_id)
+expect_eq "sandbox recognizes its run" "$(portable "$here/lock.sh" --run "$sandbox_id" status "$sandbox_folder")" "lock=mine"
+out=$(portable "$here/lock.sh" --run "$sandbox_id" step "$sandbox_folder" lanes)
+expect_rc "sandbox records progress" $? 0 "$out"
+out=$(portable "$here/lock.sh" take "$sandbox_folder")
+expect_rc "another run respects the sandbox lock" $? 4 "$out"
+cp -R "$pf/current/" "$sandbox_folder/stage-sandbox"
+out=$(portable "$here/save.sh" --run "$sandbox_id" "$sandbox_folder" "$sandbox_folder/stage-sandbox")
+expect_rc "sandbox saves the brief" $? 0 "$out"
+expect_file "sandbox publishes the report" "$sandbox_folder/current/report.html"
+expect_eq "sandbox releases after saving" "$(portable "$here/lock.sh" status "$sandbox_folder")" "lock=free"
+
 # An unreadable timestamp isn't evidence that a run has stopped.
 ln -s "$stopped;updated=1" "$lf/lock"
 out=$(portable "$here/lock.sh" take "$lf")
@@ -671,9 +692,9 @@ expect_rc "expired run cannot release replacement" $? 4 "$out"
 out=$(portable "$here/lock.sh" --run "$new_id" release "$lf")
 expect_rc "replacement releases its lock" $? 0 "$out"
 
-# Two Claude sessions can share a long-lived process. Its live owner can
-# restart a stopped run, invalidating the previous run's ID.
-out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf")
+# Two Claude sessions can share a long-lived process. Follow-ups also
+# share the worktree, even when both start in the same session.
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf" --step blast-radius)
 first_id=$(val "$out" run_id)
 live=$(readlink "$lf/lock" | sed 's/since=[^;]*/since=2020-01-01T00:00:00Z/')
 rm "$lf/lock"
@@ -681,12 +702,28 @@ ln -s "$live" "$lf/lock"
 out=$(CLAUDE_CODE_SESSION_ID=two "$here/lock.sh" take "$lf")
 expect_rc "different session, same live process even after seven days" $? 4 "$out"
 expect_in "new session sees the owner" "$out" "owner=pid $$"
-out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf")
-expect_rc "same session restarts" $? 0 "$out"
+out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf" --step teach)
+expect_rc "another follow-up in the same session waits" $? 4 "$out"
 out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" --run "$first_id" release "$lf")
-expect_rc "old run cannot release the restarted brief" $? 4 "$out"
-out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" release "$lf")
-expect_rc "Claude process release" $? 0 "$out"
+expect_rc "original follow-up still owns the lock" $? 0 "$out"
+
+# Only one of two concurrent callers can create the lock symlink.
+"$here/lock.sh" take "$lf" >"$tmp/first" &
+first=$!
+"$here/lock.sh" take "$lf" >"$tmp/second"
+second_rc=$?
+wait "$first"
+case "$?:$second_rc" in
+0:4) winner="$tmp/first" ;;
+4:0) winner="$tmp/second" ;;
+*) bad "concurrent takes did not yield one owner and one refusal"; winner="$tmp/first" ;;
+esac
+first_id=$(val "$(cat "$winner")" run_id)
+expect_eq "concurrent take winner owns the lock" "$("$here/lock.sh" --run "$first_id" status "$lf")" "lock=mine"
+out=$("$here/lock.sh" take "$lf" --unlock)
+expect_rc "explicit takeover succeeds" $? 0 "$out"
+out=$("$here/lock.sh" --run "$first_id" step "$lf" saving)
+expect_rc "old owner cannot overwrite a completed takeover" $? 4 "$out"
 
 echo "pass=$pass fail=$fail"
 [ $fail = 0 ]

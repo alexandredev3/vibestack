@@ -173,7 +173,7 @@ mkdir -p "$folder" || die "cannot create $folder"
 step=brief
 [ -n "$area" ] && step=deeper
 new_run
-if ! lock_take "$folder" "$step" "$unlock"; then
+if ! lock_take "$folder" "$step" "$unlock" brief; then
 	echo "owner=$(lock_describe "$(lock_record "$folder")")"
 	die "$kind $number is locked by another run" 4
 fi
@@ -225,7 +225,7 @@ while IFS= read -r envf; do
 	fi
 	[ $stale = 1 ] || continue
 	# Cleanup lasts only as long as this script. Recover its locks if interrupted.
-	PR_BRIEF_OWNER_PID=$$ lock_take "$g" cleanup 0 || continue
+	PR_BRIEF_OWNER_PID=$$ lock_take "$g" cleanup 0 cleanup || continue
 	remove_mr_folder "$g"
 	removed="$removed ${g#"$root"/}"
 done < <(find "$root" \( -name worktree -o -name runs -o -name 'stage-*' -o -name inputs \) -prune -o -type f -name mr.env -print 2>/dev/null)

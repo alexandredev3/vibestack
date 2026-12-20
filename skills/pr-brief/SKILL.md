@@ -134,6 +134,8 @@ When the brief shows that an existing memory entry is wrong on the target branch
 
 ## 8. Offer follow-ups
 
+Run one follow-up at a time per PR/MR. If `take` reports a held lock, show the owner and stop.
+
 End with a short list:
 
 - "Go deeper" on each area under "Not analyzed", by name.
