@@ -47,6 +47,12 @@ expect_rc() { if [ "$2" = "$3" ]; then ok; else bad "$1: exit $2, want $3"; prin
 expect_file() { if [ -e "$2" ]; then ok; else bad "$1: missing $2"; fi; }
 expect_no_file() { if [ -e "$2" ]; then bad "$1: $2 should not exist"; else ok; fi; }
 val() { printf '%s\n' "$1" | sed -n "s/^$2=//p" | head -1; }
+rewrite_lock() {
+	local folder=$1 edit=$2 record
+	record=$(readlink "$folder/lock" | sed "$edit")
+	rm "$folder/lock"
+	ln -s "$record" "$folder/lock"
+}
 
 mkdir -p "$tmp/bin" "$FAKE_REMOTES"
 
@@ -287,21 +293,19 @@ expect_eq "save releases the lock" "$("$here/lock.sh" status "$folder" | head -1
 expect_no_file "leftover stages removed" "$folder/stage-broken"
 first_run=$(readlink "$folder/current")
 
-# A host with no identifiable long-lived process starts a new shell for
-# every call. Keep HOME and XDG_DATA_HOME inside the fixture.
-mkdir -p "$tmp/portable-bin" "$tmp/home"
+mkdir -p "$tmp/no-ps-bin" "$tmp/home"
 # Resolve version-manager shims before switching HOME.
-if node_path=$(node -p 'process.execPath' 2>/dev/null); then ln -s "$node_path" "$tmp/portable-bin/node"; fi
-if bun_path=$(bun -e 'console.log(process.execPath)' 2>/dev/null); then ln -s "$bun_path" "$tmp/portable-bin/bun"; fi
-if deno_path=$(deno eval 'console.log(Deno.execPath())' 2>/dev/null); then ln -s "$deno_path" "$tmp/portable-bin/deno"; fi
-printf '#!/bin/sh\nexit 1\n' >"$tmp/portable-bin/ps"
-chmod +x "$tmp/portable-bin/ps"
-portable() {
+if node_path=$(node -p 'process.execPath' 2>/dev/null); then ln -s "$node_path" "$tmp/no-ps-bin/node"; fi
+if bun_path=$(bun -e 'console.log(process.execPath)' 2>/dev/null); then ln -s "$bun_path" "$tmp/no-ps-bin/bun"; fi
+if deno_path=$(deno eval 'console.log(Deno.execPath())' 2>/dev/null); then ln -s "$deno_path" "$tmp/no-ps-bin/deno"; fi
+printf '#!/bin/sh\nexit 1\n' >"$tmp/no-ps-bin/ps"
+chmod +x "$tmp/no-ps-bin/ps"
+on_host_without_ps() {
 	(cd "$clone" && unset PR_BRIEF_OWNER_PID CLAUDE_PLUGIN_DATA XDG_DATA_HOME &&
-		export PATH="$tmp/portable-bin:$PATH" HOME="$tmp/home" &&
+		export PATH="$tmp/no-ps-bin:$PATH" HOME="$tmp/home" &&
 		bash -c '"$@"; exit $?' sh "$@" 2>&1)
 }
-out=$(portable "$here/prepare.sh" 7)
+out=$(on_host_without_ps "$here/prepare.sh" 7)
 expect_rc "portable first run" $? 0 "$out"
 pf=$(val "$out" folder)
 prun=$(val "$out" run_id)
@@ -309,69 +313,66 @@ pstage=$(val "$out" stage)
 expect_eq "portable default folder" "$pf" "$tmp/home/.local/share/vibestack/pr-brief/gitlab.com/team/app/7"
 expect_file "portable lane output folder" "$pf/inputs/lanes"
 [ -n "$prun" ] && ok || bad "missing portable run ID"
-out=$(portable "$here/lock.sh" --run "$prun" step "$pf" lanes)
+out=$(on_host_without_ps "$here/lock.sh" --run "$prun" step "$pf" lanes)
 expect_rc "step in a different shell" $? 0 "$out"
-# Simulate a long run that has just reported progress.
-renewed=$(readlink "$pf/lock" | sed 's/since=[^;]*/since=2020-01-01T00:00:00Z/')
-rm "$pf/lock"
-ln -s "$renewed" "$pf/lock"
-out=$(portable "$here/prepare.sh" 7)
+rewrite_lock "$pf" 's/since=[^;]*/since=2020-01-01T00:00:00Z/'
+out=$(on_host_without_ps "$here/prepare.sh" 7)
 expect_rc "a recent step protects a long-running portable brief" $? 4 "$out"
 expect_in "step keeps the original start time" "$out" "since 2020-01-01T00:00:00Z"
 expect_in "portable lock description" "$out" "last step: lanes"
 case "$out" in *"$prun"*) bad "contender received the run ID" ;; *) ok ;; esac
-out=$(portable "$here/lock.sh" release "$pf")
+out=$(on_host_without_ps "$here/lock.sh" release "$pf")
 expect_rc "portable release without run ID" $? 4 "$out"
-out=$(portable "$here/lock.sh" --run other step "$pf" saving)
+out=$(on_host_without_ps "$here/lock.sh" --run other step "$pf" saving)
 expect_rc "portable step by another run" $? 4 "$out"
-out=$(portable "$here/lock.sh" step "$pf" saving --run "$prun")
+out=$(on_host_without_ps "$here/lock.sh" step "$pf" saving --run "$prun")
 expect_rc "step rejects trailing --run" $? 1 "$out"
 expect_in "step explains where --run belongs" "$out" "--run ID first"
-out=$(portable "$here/lock.sh" status "$pf" --run "$prun")
+out=$(on_host_without_ps "$here/lock.sh" status "$pf" --run "$prun")
 expect_rc "status rejects trailing --run" $? 1 "$out"
-out=$(portable "$here/lock.sh" release "$pf" --run "$prun")
+out=$(on_host_without_ps "$here/lock.sh" release "$pf" --run "$prun")
 expect_rc "release rejects trailing --run" $? 1 "$out"
 expect_file "portable stage" "$pstage"
 if [ -d "$pstage" ]; then
-	out=$(portable "$here/node-ts" "$here/render.ts" report --inputs "$pf/inputs" --lanes "$here/test/fixtures/lanes" \
+	out=$(on_host_without_ps "$here/node-ts" "$here/render.ts" report --inputs "$pf/inputs" --lanes "$here/test/fixtures/lanes" \
 		--stage "$pstage" --folder "$pf")
 	expect_rc "portable render" $? 0 "$out"
-	out=$(portable "$here/save.sh" --run other "$pf" "$pstage")
+	out=$(on_host_without_ps "$here/save.sh" --run other "$pf" "$pstage")
 	expect_rc "portable save by another run" $? 4 "$out"
-	out=$(portable "$here/save.sh" "$pf" "$pstage" --keep-lock --run "$prun")
+	out=$(on_host_without_ps "$here/save.sh" "$pf" "$pstage" --keep-lock --run "$prun")
 	expect_rc "save rejects trailing --run" $? 1 "$out"
-	out=$(portable "$here/save.sh" --run "$prun" "$pf" "$pstage")
+	out=$(on_host_without_ps "$here/save.sh" --run "$prun" "$pf" "$pstage")
 	expect_rc "portable save across shells" $? 0 "$out"
 	expect_file "portable report" "$pf/current/report.html"
-	expect_eq "portable save releases lock" "$(portable "$here/lock.sh" status "$pf")" "lock=free"
+	expect_eq "portable save releases lock" "$(on_host_without_ps "$here/lock.sh" status "$pf")" "lock=free"
 fi
-out=$(portable "$here/lock.sh" take "$pf" --step teach)
+out=$(on_host_without_ps "$here/lock.sh" take "$pf" --step teach)
 followup=$(val "$out" run_id)
-out=$(portable "$here/prepare.sh" 7 --area shipping)
+out=$(on_host_without_ps "$here/prepare.sh" 7 --area shipping)
 expect_rc "follow-up blocks go deeper" $? 4 "$out"
-out=$(portable "$here/prepare.sh" 7 --unlock)
+out=$(on_host_without_ps "$here/prepare.sh" 7 --unlock)
 expect_rc "portable takeover" $? 0 "$out"
 expect_line "reuses saved portable report" "$out" "mode=reuse"
 replacement=$(val "$out" run_id)
-out=$(portable "$here/lock.sh" --run "$followup" release "$pf")
+out=$(on_host_without_ps "$here/lock.sh" --run "$followup" release "$pf")
 expect_rc "superseded run cannot release new lock" $? 4 "$out"
-out=$(portable "$here/lock.sh" --run "$replacement" release "$pf")
+out=$(on_host_without_ps "$here/lock.sh" --run "$replacement" release "$pf")
 expect_rc "takeover owner releases across shells" $? 0 "$out"
-out=$(portable "$here/prepare.sh" 7 --area shipping)
+out=$(on_host_without_ps "$here/prepare.sh" 7 --area shipping)
 expect_rc "portable go deeper" $? 0 "$out"
 expect_line "portable go deeper" "$out" "mode=deeper"
-out=$(portable "$here/lock.sh" --run "$(val "$out" run_id)" release "$pf")
+out=$(on_host_without_ps "$here/lock.sh" --run "$(val "$out" run_id)" release "$pf")
 expect_rc "go deeper releases its lock" $? 0 "$out"
-out=$(portable env XDG_DATA_HOME="$tmp/xdg" "$here/prepare.sh" --data "" 7 --area shipping)
+out=$(on_host_without_ps env XDG_DATA_HOME="$tmp/xdg" "$here/prepare.sh" --data "" 7 --area shipping)
 expect_rc "portable no saved brief" $? 5 "$out"
 xdg_folder="$tmp/xdg/vibestack/pr-brief/gitlab.com/team/app/7"
 expect_file "portable XDG folder" "$xdg_folder"
-expect_eq "portable failed prepare releases lock" "$(portable "$here/lock.sh" status "$xdg_folder")" "lock=free"
-out=$(portable env CLAUDECODE=1 XDG_DATA_HOME="$tmp/no-fallback" "$here/prepare.sh" 7)
+expect_eq "portable failed prepare releases lock" "$(on_host_without_ps "$here/lock.sh" status "$xdg_folder")" "lock=free"
+out=$(on_host_without_ps env CLAUDECODE=1 XDG_DATA_HOME="$tmp/no-fallback" "$here/prepare.sh" 7)
 expect_rc "Claude needs its plugin data folder" $? 1 "$out"
 expect_in "Claude missing data explains the fix" "$out" "--data"
 expect_no_file "Claude never creates a second store" "$tmp/no-fallback"
-out=$(portable env CLAUDE_PID="$$" CLAUDE_PLUGIN_DATA="$tmp/claude" XDG_DATA_HOME="$tmp/xdg" "$here/prepare.sh" 7 --area shipping)
+out=$(on_host_without_ps env CLAUDE_PID="$$" CLAUDE_PLUGIN_DATA="$tmp/claude" XDG_DATA_HOME="$tmp/xdg" "$here/prepare.sh" 7 --area shipping)
 expect_rc "Claude no saved brief" $? 5 "$out"
 expect_file "Claude data takes precedence" "$tmp/claude/pr-brief/gitlab.com/team/app/7"
 
@@ -451,7 +452,6 @@ dead=$!
 wait $dead
 PR_BRIEF_OWNER_PID=$dead "$here/lock.sh" take "$folder" >/dev/null
 if deno --version 2>/dev/null | grep -Eq '^deno ([2-9]|[1-9][0-9]+)\.'; then
-	# Exercise the Deno launcher even if Node or Bun is installed.
 	mkdir "$tmp/deno-only"
 	for runtime in node bun; do
 		printf '#!/bin/sh\nexit 1\n' >"$tmp/deno-only/$runtime"
@@ -520,7 +520,7 @@ empty="$data/pr-brief/gitlab.com/team/app/12"
 mkdir -p "$incomplete" "$empty"
 printf 'platform=gitlab\nhost=gitlab.com\nrepo=team/app\n' >"$incomplete/mr.env"
 : >"$empty/mr.env"
-followup=$(val "$(portable "$here/lock.sh" take "$folder8" --step lanes)" run_id)
+followup=$(val "$(on_host_without_ps "$here/lock.sh" take "$folder8" --step lanes)" run_id)
 touch -t 202001010000 "$folder8/last-used"
 stopped='pid=;start=;since=2020-01-01T00:00:00Z;session=;run=stopped;step=lanes'
 abandoned="$data/pr-brief/gitlab.com/other/lib/2"
@@ -548,7 +548,7 @@ expect_file "cleanup keeps a recent folder of another repo" "$data/pr-brief/gitl
 expect_in "removed list" "$out" "gitlab.com/team/app/7"
 if grep -q "other%2Flib" "$FAKE_DIR/calls.log"; then bad "cleanup asked the API about another repo"; else ok; fi
 "$here/lock.sh" release "$(val "$out" folder)" >/dev/null
-out=$(portable "$here/lock.sh" --run "$followup" release "$folder8")
+out=$(on_host_without_ps "$here/lock.sh" --run "$followup" release "$folder8")
 expect_rc "follow-up release after cleanup" $? 0 "$out"
 
 # A worktree made by another clone of the same repo is recreated from this one.
@@ -688,7 +688,7 @@ expect_eq "release reports the free lock" "$out" "lock=free"
 expect_eq "lock mine" "$("$here/lock.sh" status "$lf")" "lock=mine"
 out=$("$here/lock.sh" release "$lf" --run wrong 2>&1)
 expect_rc "a misplaced run ID cannot fall back to session ownership" $? 1 "$out"
-out=$(portable "$here/lock.sh" take "$lf")
+out=$(on_host_without_ps "$here/lock.sh" take "$lf")
 expect_rc "host without ps respects a live process lock" $? 4 "$out"
 "$here/lock.sh" step "$lf" teach >/dev/null
 expect_in "step recorded" "$(readlink "$lf/lock")" "step=teach"
@@ -702,12 +702,9 @@ out=$(TZ=EST5 PR_BRIEF_OWNER_PID=$other "$here/lock.sh" status "$lf")
 expect_line "a different timezone cannot free a live lock" "$out" "lock=held"
 "$here/lock.sh" release "$lf" >/dev/null
 
-# A clock change can shift the start time ps reports for a live owner.
 out=$("$here/lock.sh" take "$lf" --step brief)
 clock_id=$(val "$out" run_id)
-shifted=$(readlink "$lf/lock" | sed 's/start_utc=[^;]*/start_utc=Thu_Jan_1_00:00:00_1970/')
-rm "$lf/lock"
-ln -s "$shifted" "$lf/lock"
+rewrite_lock "$lf" 's/start_utc=[^;]*/start_utc=Thu_Jan_1_00:00:00_1970/'
 expect_eq "a shifted start time keeps the run's lock" "$("$here/lock.sh" --run "$clock_id" status "$lf")" "lock=mine"
 out=$("$here/lock.sh" --run "$clock_id" step "$lf" lanes)
 expect_rc "a shifted start time lets the run continue" $? 0 "$out"
@@ -718,7 +715,6 @@ expect_rc "a shifted start time lets the run release" $? 0 "$out"
 expect_eq "the run's release removes the lock" "$(readlink "$lf/lock" 2>/dev/null)" ""
 rm -f "$lf/lock"
 
-# The previous release wrote the session after the step.
 ln -s "pid=$$;start=local;since=2020-01-01T00:00:00Z;step=brief;session=one" "$lf/lock"
 CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" step "$lf" lanes >/dev/null
 out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" step "$lf" saving)
@@ -730,66 +726,58 @@ expect_rc "a legacy lock is released after a step" $? 0 "$out"
 expect_eq "the legacy release removes the lock" "$(readlink "$lf/lock" 2>/dev/null)" ""
 rm -f "$lf/lock"
 
-# A sandbox can pass through CLAUDE_PID while hiding that process from both
-# ps and kill -0. Use a reaped PID to simulate an invisible host process.
+hidden_pid=$dead
 sandbox_folder="$tmp/sandbox"
 mkdir "$sandbox_folder"
-out=$(portable env CLAUDE_PID="$dead" "$here/lock.sh" take "$sandbox_folder" --step brief)
+out=$(on_host_without_ps env CLAUDE_PID="$hidden_pid" "$here/lock.sh" take "$sandbox_folder" --step brief)
 expect_rc "sandbox takes the lock" $? 0 "$out"
 sandbox_id=$(val "$out" run_id)
-expect_eq "sandbox recognizes its run" "$(portable "$here/lock.sh" --run "$sandbox_id" status "$sandbox_folder")" "lock=mine"
-out=$(portable "$here/lock.sh" --run "$sandbox_id" step "$sandbox_folder" lanes)
+expect_eq "sandbox recognizes its run" "$(on_host_without_ps "$here/lock.sh" --run "$sandbox_id" status "$sandbox_folder")" "lock=mine"
+out=$(on_host_without_ps "$here/lock.sh" --run "$sandbox_id" step "$sandbox_folder" lanes)
 expect_rc "sandbox records progress" $? 0 "$out"
-out=$(portable "$here/lock.sh" take "$sandbox_folder")
+out=$(on_host_without_ps "$here/lock.sh" take "$sandbox_folder")
 expect_rc "another run respects the sandbox lock" $? 4 "$out"
 cp -R "$pf/current/" "$sandbox_folder/stage-sandbox"
-out=$(portable "$here/save.sh" --run "$sandbox_id" "$sandbox_folder" "$sandbox_folder/stage-sandbox")
+out=$(on_host_without_ps "$here/save.sh" --run "$sandbox_id" "$sandbox_folder" "$sandbox_folder/stage-sandbox")
 expect_rc "sandbox saves the brief" $? 0 "$out"
 expect_file "sandbox publishes the report" "$sandbox_folder/current/report.html"
-expect_eq "sandbox releases after saving" "$(portable "$here/lock.sh" status "$sandbox_folder")" "lock=free"
+expect_eq "sandbox releases after saving" "$(on_host_without_ps "$here/lock.sh" status "$sandbox_folder")" "lock=free"
 
-# A later shell can lose visibility of an owner recorded by an earlier one.
-hidden="pid=$dead;start=;since=2020-01-01T00:00:00Z;session=;run=hidden;kind=brief;step=lanes"
+hidden="pid=$hidden_pid;start=;since=2020-01-01T00:00:00Z;session=;run=hidden;kind=brief;step=lanes"
 ln -s "$hidden;updated=$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$lf/lock"
-out=$(portable env CLAUDE_PID="$dead" "$here/lock.sh" take "$lf")
+out=$(on_host_without_ps env CLAUDE_PID="$hidden_pid" "$here/lock.sh" take "$lf")
 expect_rc "a recent step protects a hidden process" $? 4 "$out"
 rm "$lf/lock"
 ln -s "$hidden" "$lf/lock"
-out=$(portable env CLAUDE_PID="$dead" "$here/lock.sh" take "$lf")
+out=$(on_host_without_ps env CLAUDE_PID="$hidden_pid" "$here/lock.sh" take "$lf")
 expect_rc "a sandbox can reclaim a lock idle for seven days" $? 0 "$out"
 rm "$lf/lock"
 
-# An unreadable timestamp isn't evidence that a run has stopped.
 ln -s "$stopped;updated=1" "$lf/lock"
-out=$(portable "$here/lock.sh" take "$lf")
+out=$(on_host_without_ps "$here/lock.sh" take "$lf")
 expect_rc "ambiguous lock age blocks automatic takeover" $? 4 "$out"
 rm "$lf/lock"
 
-# An interrupted portable run must not block the next brief indefinitely.
 ln -s "$stopped" "$lf/lock"
-expect_eq "expired portable lock" "$(portable "$here/lock.sh" status "$lf")" "lock=free"
+expect_eq "expired portable lock" "$(on_host_without_ps "$here/lock.sh" status "$lf")" "lock=free"
 cp -R "$pf/current/" "$lf/stage-expired"
-out=$(portable "$here/save.sh" --run stopped "$lf" "$lf/stage-expired")
+out=$(on_host_without_ps "$here/save.sh" --run stopped "$lf" "$lf/stage-expired")
 expect_rc "expired run cannot save" $? 4 "$out"
 expect_no_file "expired run publishes nothing" "$lf/current"
-out=$(portable "$here/lock.sh" --run stopped step "$lf" saving)
+out=$(on_host_without_ps "$here/lock.sh" --run stopped step "$lf" saving)
 expect_rc "expired run cannot resume" $? 4 "$out"
 expect_eq "an expired lock has no owner" "$out" "lock=free"
-out=$(portable "$here/lock.sh" take "$lf")
+out=$(on_host_without_ps "$here/lock.sh" take "$lf")
 expect_rc "reclaim expired portable lock without --unlock" $? 0 "$out"
 new_id=$(val "$out" run_id)
-out=$(portable "$here/lock.sh" --run stopped release "$lf")
+out=$(on_host_without_ps "$here/lock.sh" --run stopped release "$lf")
 expect_rc "expired run cannot release replacement" $? 4 "$out"
-out=$(portable "$here/lock.sh" --run "$new_id" release "$lf")
+out=$(on_host_without_ps "$here/lock.sh" --run "$new_id" release "$lf")
 expect_rc "replacement releases its lock" $? 0 "$out"
 
-# Two Claude sessions can share a long-lived process. Follow-ups also
-# share the worktree, even when both start in the same session.
 out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf" --step blast-radius)
 first_id=$(val "$out" run_id)
-live=$(readlink "$lf/lock" | sed 's/since=[^;]*/since=2020-01-01T00:00:00Z/')
-rm "$lf/lock"
-ln -s "$live" "$lf/lock"
+rewrite_lock "$lf" 's/since=[^;]*/since=2020-01-01T00:00:00Z/'
 out=$(CLAUDE_CODE_SESSION_ID=two "$here/lock.sh" take "$lf")
 expect_rc "different session, same live process even after seven days" $? 4 "$out"
 expect_in "new session sees the owner" "$out" "owner=pid $$"
@@ -800,7 +788,6 @@ expect_in "take explains how to release a stopped follow-up" "$out" "lock.sh rel
 out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" --run "$first_id" release "$lf")
 expect_rc "original follow-up still owns the lock" $? 0 "$out"
 
-# Only one of two concurrent callers can create the lock symlink.
 "$here/lock.sh" take "$lf" >"$tmp/first" &
 first=$!
 "$here/lock.sh" take "$lf" >"$tmp/second"

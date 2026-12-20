@@ -1,10 +1,3 @@
-# Shared helpers for prepare.sh, lock.sh and save.sh. Source it after setting
-# `here` to the scripts directory; never run it.
-#
-# The lock symlink records one run ID across all the run's shell calls.
-# A known long-lived process lets us recover automatically after a crash.
-# A shell PID can't tell us whether the agent is still working.
-
 : "${here:?set here before sourcing lib.sh}"
 
 idle_minutes=$((7 * 24 * 60))
@@ -14,12 +7,15 @@ ts() { "$here/node-ts" "$here/platform.ts" "$@"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 now_utc() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
-owner_pid() {
+process_visible() { kill -0 "$1" 2>/dev/null; }
+process_ended() { [ "$(ts process-ended "$1")" = yes ]; }
+# A sandbox may inherit the host PID but hide the process.
+claude_process_hidden() { [ -n "${CLAUDE_PID:-}" ] && ! process_visible "$CLAUDE_PID"; }
+
+stable_owner_pid_if_any() {
 	if [ -n "${PR_BRIEF_OWNER_PID:-}" ]; then echo "$PR_BRIEF_OWNER_PID"; return; fi
 	if [ -n "${CLAUDE_PID:-}" ]; then
-		# A sandbox may inherit the host PID but hide the process. Use the
-		# portable lock so another run cannot mistake it for a dead owner.
-		if kill -0 "$CLAUDE_PID" 2>/dev/null; then echo "$CLAUDE_PID"; fi
+		claude_process_hidden || echo "$CLAUDE_PID"
 		return
 	fi
 	local p=$$ comm
@@ -57,58 +53,59 @@ owner_record() {
 # lock_field <record> <key>
 lock_field() { printf '%s' "$1" | tr ';' '\n' | sed -n "s/^$2=//p" | head -1; }
 
+drop_lock_fields() { printf '%s' "$1" | tr ';' '\n' | grep -Ev "^($2)=" | paste -sd ';' -; }
+
 lock_record() { readlink "$1/lock" 2>/dev/null; }
+lock_unchanged() { [ "$(lock_record "$1")" = "$2" ]; }
 
 lock_recent() {
-	local updated
-	# A step renews the lock without losing the start time in the owner message.
-	updated=$(lock_field "$1" updated)
-	[ -n "$updated" ] || updated=$(lock_field "$1" since)
-	[ "$(ts older-than "$updated" "$idle_minutes")" != yes ]
+	local last_active
+	last_active=$(lock_field "$1" updated)
+	[ -n "$last_active" ] || last_active=$(lock_field "$1" since)
+	[ "$(ts older-than "$last_active" "$idle_minutes")" != yes ]
+}
+
+is_this_run() { [ -n "$run_id" ] && [ "$(lock_field "$1" run)" = "$run_id" ]; }
+
+pid_reuse_proven() {
+	local recorded current
+	recorded=$(lock_field "$1" start_utc)
+	[ -n "$recorded" ] || return 1
+	current=$(proc_start "$(lock_field "$1" pid)")
+	[ -n "$current" ] && [ "$current" != "$recorded" ]
 }
 
 owner_alive() {
-	local pid start current
+	local pid
 	pid=$(lock_field "$1" pid)
 	if [ -z "$pid" ]; then
 		[ -n "$(lock_field "$1" run)" ] && lock_recent "$1"
-		return
-	fi
-	if ! kill -0 "$pid" 2>/dev/null; then
+	elif process_visible "$pid"; then
+		# A clock change can shift the start time ps reports.
+		is_this_run "$1" || ! pid_reuse_proven "$1"
+	elif claude_process_hidden; then
 		# A later shell may see fewer processes than the one that took the lock.
-		if [ -n "${CLAUDE_PID:-}" ] && ! kill -0 "$CLAUDE_PID" 2>/dev/null; then
-			lock_recent "$1"
-		else
-			[ "$(ts process-ended "$pid")" != yes ]
-		fi
-		return
+		lock_recent "$1"
+	else
+		! process_ended "$pid"
 	fi
-	# A clock change can shift the start time ps reports. A matching run ID
-	# already proves the PID wasn't reused.
-	if [ -n "$run_id" ] && [ "$(lock_field "$1" run)" = "$run_id" ]; then return 0; fi
-	# Older records used local time and locale, so a mismatch can't prove PID reuse.
-	start=$(lock_field "$1" start_utc)
-	[ -n "$start" ] || return 0
-	current=$(proc_start "$pid")
-	# A host without process metadata cannot establish PID reuse.
-	[ -z "$current" ] || [ "$current" = "$start" ]
 }
 
 same_process() {
 	local pid
 	pid=$(lock_field "$1" pid)
-	[ -n "$pid" ] && [ "$pid" = "$(owner_pid)" ] &&
+	[ -n "$pid" ] && [ "$pid" = "$(stable_owner_pid_if_any)" ] &&
 		[ "$(lock_field "$1" session)" = "${CLAUDE_CODE_SESSION_ID:-}" ]
 }
 
-owns_lock() { # <folder> <record>
+owns_lock() {
+	local f=$1 rec=$2
 	if [ -n "$run_id" ]; then
-		[ "$(lock_field "$2" run)" = "$run_id" ] || return 1
+		is_this_run "$rec" || return 1
 	else
-		same_process "$2" || return 1
+		same_process "$rec" || return 1
 	fi
-	# The age or process check can overlap a takeover.
-	[ "$(lock_record "$1")" = "$2" ]
+	lock_unchanged "$f" "$rec"
 }
 
 # lock_state <folder>: prints free, mine, or held
@@ -129,8 +126,7 @@ lock_describe() {
 	printf '%ssince %s, last step: %s' "${pid:+pid $pid, }" "${since:-unknown}" "$(lock_field "$1" step)"
 }
 
-# A blocked take can be an active follow-up, even within this session.
-lock_conflict() {
+exit_with_lock_conflict() {
 	local f=$1 rec
 	rec=$(lock_record "$f") && owner_alive "$rec" || die "could not take the lock on $f"
 	echo "lock=held"
@@ -143,30 +139,43 @@ lock_conflict() {
 	exit 4
 }
 
-# lock_take <folder> <step> [force] [kind]: 0 taken, 4 held by another run.
-# force=1 is --unlock: it takes the lock from a live owner too.
+restarts_own_brief() {
+	local kind=$1 rec=$2
+	[ "$kind" = brief ] && [ "$(lock_field "$rec" kind)" = brief ] && same_process "$rec"
+}
+
+evict_lock() {
+	local f=$1 judged=$2 aside="$1/lock.stale.$$" moved
+	lock_unchanged "$f" "$judged" || return 0
+	mv "$f/lock" "$aside" 2>/dev/null || return 0
+	moved=$(readlink "$aside" 2>/dev/null)
+	if [ "$moved" != "$judged" ]; then
+		ln -s "$moved" "$f/lock" 2>/dev/null
+	fi
+	rm -f "$aside"
+}
+
 lock_take() {
-	local f=$1 step=$2 force=${3:-0} kind=${4:-follow-up} me rec moved tries=0
-	me=$(owner_pid)
+	local f=$1 step=$2 kind=follow-up owner="" unlock="" rec tries=0
+	shift 2
+	while [ $# -gt 0 ]; do
+		case "$1" in
+		--kind) kind=$2; shift 2 ;;
+		--owner) owner=$2; shift 2 ;;
+		--unlock) unlock=1; shift ;;
+		*) die "lock_take: unknown option: $1" ;;
+		esac
+	done
+	[ -n "$owner" ] || owner=$(stable_owner_pid_if_any)
 	mkdir -p "$f" || return 1
 	while [ $tries -lt 5 ]; do
 		tries=$((tries + 1))
-		ln -s "$(owner_record "$me" "$step" "$kind")" "$f/lock" 2>/dev/null && return 0
+		ln -s "$(owner_record "$owner" "$step" "$kind")" "$f/lock" 2>/dev/null && return 0
 		rec=$(lock_record "$f") || continue
-		if [ "$force" != 1 ] && owner_alive "$rec"; then
-			# Only prepare can restart a brief. A follow-up may still be using the worktree.
-			[ "$kind" = brief ] && [ "$(lock_field "$rec" kind)" = brief ] && same_process "$rec" || return 4
+		if [ -z "$unlock" ] && owner_alive "$rec" && ! restarts_own_brief "$kind" "$rec"; then
+			return 4
 		fi
-		[ "$(lock_record "$f")" = "$rec" ] || continue
-		# Another taker can replace the stale lock between our read and our
-		# move. If the record we moved isn't the one we judged, put it back.
-		if mv "$f/lock" "$f/lock.stale.$$" 2>/dev/null; then
-			moved=$(readlink "$f/lock.stale.$$" 2>/dev/null)
-			if [ "$moved" != "$rec" ]; then
-				ln -s "$moved" "$f/lock" 2>/dev/null
-			fi
-			rm -f "$f/lock.stale.$$"
-		fi
+		evict_lock "$f" "$rec"
 	done
 	return 4
 }
@@ -176,8 +185,7 @@ lock_set_step() {
 	local f=$1 rec tmp kept
 	rec=$(lock_record "$f") || return 4
 	owner_alive "$rec" && owns_lock "$f" "$rec" || return 4
-	# Older records put the session after the step, so keep every other field.
-	kept=$(printf '%s' "$rec" | tr ';' '\n' | grep -Ev '^(step|updated)=' | paste -sd ';' -)
+	kept=$(drop_lock_fields "$rec" 'step|updated')
 	tmp="$f/lock.new.$$"
 	ln -s "$kept;step=$2;updated=$(now_utc)" "$tmp" &&
 		mv -f "$tmp" "$f/lock"

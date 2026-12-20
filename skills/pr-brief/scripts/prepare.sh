@@ -45,7 +45,7 @@ esac
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 
-data="" fresh=0 area="" unlock=0 target=""
+data="" fresh=0 area="" unlock="" target=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--data) [ $# -ge 2 ] || die "--data needs a folder"; data=$2; shift 2 ;;
@@ -178,7 +178,7 @@ mkdir -p "$folder" || die "cannot create $folder"
 step=brief
 [ -n "$area" ] && step=deeper
 new_run
-lock_take "$folder" "$step" "$unlock" brief || lock_conflict "$folder" "$kind $number"
+lock_take "$folder" "$step" --kind brief ${unlock:+--unlock} || exit_with_lock_conflict "$folder" "$kind $number"
 locked=1
 
 # ---------- cleanup pass ----------
@@ -198,11 +198,11 @@ open_numbers() { # open_numbers <platform> <host> <repo>: open PR/MR numbers, or
 	cat "$f.list"
 }
 
-mr_closed() { # mr_closed <mr.env>
-	local c_platform="" c_host="" c_repo="" c_number="" list
-	read_kv "$1" c_ || return 1
-	# A partial write must not identify this folder as some other MR.
-	[ "$1" = "$root/$c_host/$c_repo/$c_number/mr.env" ] || return 1
+mr_closed() {
+	local env_file=$1 expected_file c_platform="" c_host="" c_repo="" c_number="" list
+	read_kv "$env_file" c_ || return 1
+	expected_file="$root/$c_host/$c_repo/$c_number/mr.env"
+	[ "$env_file" = "$expected_file" ] || return 1
 	printf '%s\n' "$this_keys" | grep -qxF "$c_host/$c_repo" || return 1
 	list=$(open_numbers "$c_platform" "$c_host" "$c_repo") || return 1
 	! printf '%s\n' "$list" | grep -qxF -- "$c_number"
@@ -227,8 +227,7 @@ while IFS= read -r envf; do
 	stamp="$g/last-used"
 	[ -e "$stamp" ] || stamp=$envf
 	[ -n "$(find "$stamp" -mmin "+$idle_minutes" 2>/dev/null)" ] || mr_closed "$envf" || continue
-	# Cleanup lasts only as long as this script. Recover its locks if interrupted.
-	PR_BRIEF_OWNER_PID=$$ lock_take "$g" cleanup 0 cleanup || continue
+	lock_take "$g" cleanup --kind cleanup --owner $$ || continue
 	remove_mr_folder "$g"
 	removed="$removed ${g#"$root"/}"
 done < <(find "$root" \( -name worktree -o -name runs -o -name 'stage-*' -o -name inputs \) -prune -o -type f -name mr.env -print 2>/dev/null)

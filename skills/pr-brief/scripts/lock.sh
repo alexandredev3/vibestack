@@ -47,17 +47,17 @@ status)
 	;;
 take)
 	[ -z "$run_id" ] || die "take starts a new run and does not accept --run"
-	step=follow-up force=0
+	step=follow-up unlock=""
 	while [ $# -gt 0 ]; do
 		case "$1" in
 		--step) step=${2:?--step needs a value}; shift 2 ;;
-		--unlock) force=1; shift ;;
+		--unlock) unlock=1; shift ;;
 		*) die "unknown option: $1" ;;
 		esac
 	done
 	[ -d "$f" ] || die "no such MR folder: $f"
 	new_run
-	lock_take "$f" "$step" "$force" || lock_conflict "$f"
+	lock_take "$f" "$step" ${unlock:+--unlock} || exit_with_lock_conflict "$f"
 	echo "lock=mine"
 	printf 'run_id=%s\n' "$run_id"
 	;;

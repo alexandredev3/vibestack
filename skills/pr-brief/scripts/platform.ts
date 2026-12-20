@@ -1,6 +1,3 @@
-// JSON plumbing for prepare.sh, lock.sh and save.sh, so the shell scripts
-// never parse JSON or rename paths themselves.
-//
 // Usage: node-ts platform.ts <command> [args...]
 //   run-id                             a new ID for one brief or follow-up
 //   process-ended <pid>                distinguish a missing process from a denied probe
@@ -297,6 +294,12 @@ const kv = (rec: Record<string, string>) =>
 const asPlatform = (p: string | undefined): Platform =>
   p === "github" || p === "gitlab" ? p : fail(`platform must be github or gitlab, got ${p}`);
 
+function parseExactUtc(time: string): Date | undefined {
+  const stamp = new Date(time);
+  if (Number.isNaN(stamp.getTime())) return undefined;
+  return stamp.toISOString().replace(".000Z", "Z") === time ? stamp : undefined;
+}
+
 function main(argv: string[]) {
   const [cmd, ...rest] = argv;
   switch (cmd) {
@@ -317,10 +320,8 @@ function main(argv: string[]) {
     }
     case "older-than": {
       const [time = "", minutes] = rest;
-      const stamp = new Date(time);
-      // Only expire timestamps in the format written by now_utc. JS also parses "1" as a date.
-      const expired = Date.now() - stamp.getTime() > Number(minutes) * 60_000 &&
-        stamp.toISOString().replace(".000Z", "Z") === time;
+      const stamp = parseExactUtc(time);
+      const expired = stamp !== undefined && Date.now() - stamp.getTime() > Number(minutes) * 60_000;
       process.stdout.write(expired ? "yes\n" : "no\n");
       return;
     }

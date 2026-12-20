@@ -62,7 +62,7 @@ now=$(date +%s)
 echo "# base: $base"
 printf "SIZE\tAGE\tMERGED\tDIRTY\tREMOTE\tPR\tBUCKET\tWORKTREE\n"
 
-# Skip the main worktree on the first line. Paths can contain spaces.
+# Skip the main worktree on the first line.
 git worktree list --porcelain | sed -n '1d; s/^worktree //p' | while IFS= read -r wt; do
 	if [ ! -d "$wt" ] || [ ! -e "$wt/.git" ]; then
 		printf '%s\t?\t?\tmissing\t?\t-\thold-unknown\t%s\n' - "$wt"
