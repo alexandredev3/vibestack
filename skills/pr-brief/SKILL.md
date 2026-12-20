@@ -151,7 +151,7 @@ Each PR/MR has one folder, `pr-brief/<host>/<repo>/<number>/`, under the data fo
 - `mr.env`, `last-used`: what cleanup reads.
 - `artifact-url`: the published page, when there is one.
 
-At the start of every run, cleanup removes unlocked folders untouched for 7 days, in any repo. It also removes unlocked folders of this clone's repos whose PR/MR is no longer open. Never edit these folders by hand. The scripts' `-h` output documents each one, and `references/model/` holds the TLA+ model of the lock and the save, with the rules it checks.
+At the start of every run, cleanup removes unlocked folders untouched for 7 days, in any repo. It also removes unlocked folders of this clone's repos whose PR/MR is no longer open. Locks without a stable process ID expire after 7 days without a recorded step. A live process keeps its lock regardless of age. Never edit these folders by hand. The scripts' `-h` output documents each one, and `references/model/` holds the TLA+ model of the lock and the save, with the rules it checks.
 
 ## Reply
 

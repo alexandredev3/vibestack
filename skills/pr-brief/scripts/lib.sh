@@ -7,6 +7,8 @@
 
 : "${here:?set here before sourcing lib.sh}"
 
+idle_minutes=$((7 * 24 * 60))
+
 die() { echo "error: $1" >&2; exit "${2:-1}"; }
 ts() { "$here/node-ts" "$here/platform.ts" "$@"; }
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
@@ -49,10 +51,16 @@ lock_field() { printf '%s' "$1" | tr ';' '\n' | sed -n "s/^$2=//p" | head -1; }
 lock_record() { readlink "$1/lock" 2>/dev/null; }
 
 owner_alive() {
-	local pid start current
+	local pid start current updated
 	pid=$(lock_field "$1" pid)
-	# Without a stable PID only release, save or an explicit takeover can end the run.
-	if [ -z "$pid" ]; then [ -n "$(lock_field "$1" run)" ]; return; fi
+	if [ -z "$pid" ]; then
+		[ -n "$(lock_field "$1" run)" ] || return 1
+		# A step renews the lock without losing the start time in the owner message.
+		updated=$(lock_field "$1" updated)
+		[ -n "$updated" ] || updated=$(lock_field "$1" since)
+		[ "$(ts older-than "$updated" "$idle_minutes")" != yes ]
+		return
+	fi
 	start=$(lock_field "$1" start)
 	kill -0 "$pid" 2>/dev/null || return 1
 	[ -n "$start" ] || return 0
@@ -65,22 +73,26 @@ same_process() {
 	local pid
 	pid=$(lock_field "$1" pid)
 	[ -n "$pid" ] && [ "$pid" = "$(owner_pid)" ] &&
-		[ "$(lock_field "$1" session)" = "${CLAUDE_CODE_SESSION_ID:-}" ] && owner_alive "$1"
+		[ "$(lock_field "$1" session)" = "${CLAUDE_CODE_SESSION_ID:-}" ]
 }
 
-owns_lock() {
-	if [ -n "$run_id" ]; then [ "$(lock_field "$1" run)" = "$run_id" ]
-	else same_process "$1"
+owns_lock() { # <folder> <record>
+	if [ -n "$run_id" ]; then
+		[ "$(lock_field "$2" run)" = "$run_id" ] || return 1
+	else
+		same_process "$2" || return 1
 	fi
+	# The age or process check can overlap a takeover.
+	[ "$(lock_record "$1")" = "$2" ]
 }
 
 # lock_state <folder>: prints free, mine, or held
 lock_state() {
 	local rec
 	rec=$(lock_record "$1") || { echo free; return; }
-	if owns_lock "$rec"; then echo mine
-	elif owner_alive "$rec"; then echo held
-	else echo free
+	if ! owner_alive "$rec"; then echo free
+	elif owns_lock "$1" "$rec"; then echo mine
+	else echo held
 	fi
 }
 
@@ -105,6 +117,7 @@ lock_take() {
 		# Claude can restart a stopped brief in the same session. Cleanup
 		# must skip even that session's locks.
 		if [ "$force" = 1 ] || ! owner_alive "$rec" || { [ "$step" != cleanup ] && same_process "$rec"; }; then
+			[ "$(lock_record "$f")" = "$rec" ] || continue
 			# Another taker can replace the stale lock between our read and our
 			# move. If the record we moved isn't the one we judged, put it back.
 			if mv "$f/lock" "$f/lock.stale.$$" 2>/dev/null; then
@@ -125,9 +138,9 @@ lock_take() {
 lock_set_step() {
 	local f=$1 rec tmp
 	rec=$(lock_record "$f") || return 4
-	owns_lock "$rec" || return 4
+	owner_alive "$rec" && owns_lock "$f" "$rec" || return 4
 	tmp="$f/lock.new.$$"
-	ln -s "${rec%%;step=*};step=$2" "$tmp" &&
+	ln -s "${rec%%;step=*};step=$2;updated=$(now_utc)" "$tmp" &&
 		mv -f "$tmp" "$f/lock"
 }
 

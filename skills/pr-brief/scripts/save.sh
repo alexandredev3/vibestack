@@ -34,13 +34,13 @@ f=$(cd "$f" && pwd -P)
 stage=$(cd "$stage" && pwd -P)
 case "$stage" in "$f"/*) ;; *) die "the stage must be inside the MR folder, so the swap is one rename" ;; esac
 
-if [ "$(lock_state "$f")" != mine ]; then
-	echo "error: this session doesn't hold the lock on $f; nothing was saved" >&2
-	exit 4
-fi
 for name in report.md chat.md report.html state.json; do
 	[ -s "$stage/$name" ] || die "the stage has no $name; nothing was saved"
 done
+if ! lock_set_step "$f" saving; then
+	echo "error: this session doesn't hold the lock on $f; nothing was saved" >&2
+	exit 4
+fi
 
 id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 mkdir -p "$f/runs" || die "cannot create $f/runs"

@@ -83,7 +83,7 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 Read [delegation](references/delegation.md) before assigning work. Its rules for capabilities, isolation and model choices apply to every playbook. Workers inherit the parent model unless configured otherwise. When delegation is unavailable, do the work directly where possible and report any independent checks you could not perform.
 
-The chat that received the request leads the playbook. For tasks you delegate directly, use [playbook-agent](references/playbook-agent.md) and include the absolute path of this `SKILL.md` in its brief. Routed skills such as **swarm** and **interrogate** choose their own workers.
+The chat that received the request leads the playbook and starts its workers. For tasks you delegate directly, use [playbook-agent](references/playbook-agent.md) and include the absolute path of this `SKILL.md` in its brief. Routed skills such as **swarm** and **interrogate** choose their own workers.
 
 Review each worker's diff and write your own summary. On a retry or handoff, provide the original brief, later directives and the previous worker's report and branch.
 

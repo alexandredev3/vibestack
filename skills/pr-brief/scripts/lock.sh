@@ -2,6 +2,7 @@
 # Take, check, or release the lock on one MR folder. A brief, "go deeper" and
 # follow-ups (blast-radius, teach) each hold it while they run, so a cleanup
 # or a second session can't change the folder under them.
+# Without a stable process ID, a lock expires 7 days after take or the last step.
 #
 # Usage: lock.sh [--run ID] <command> <mr-folder> [options]
 #   --run ID                         use the run_id from prepare.sh or take

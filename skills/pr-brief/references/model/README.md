@@ -2,7 +2,7 @@
 
 `PrBriefFixed.tla` models one MR's folder (`report.md`, `state.json`, the worktree and the lock) shared by two Claude sessions on one machine. The **statechart** skill checks it with TLC. It covers runs on this MR, the cleanup pass that runs on other MRs, reuse, "go deeper", follow-ups, Ctrl-C, sessions ending, pushes, target branch moves, merge, close, reopen and the 7-day clock.
 
-The model assumes the owner stays identifiable between steps and that the end of a session can be detected. On hosts without a stable process, the scripts use a run ID across shells and require an explicit takeover after an interrupted run. The shell fixtures exercise that handoff and `--unlock` separately.
+The model assumes the owner stays identifiable between steps and that the end of a session can be detected. On hosts without a stable process ID, the scripts use a run ID across shells and expire the lock after 7 days without a recorded step. The shell fixtures exercise that handoff, expiry and `--unlock` separately.
 
 ## Rules
 

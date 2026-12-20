@@ -216,7 +216,7 @@ while IFS= read -r envf; do
 	stale=0
 	stamp="$g/last-used"
 	[ -e "$stamp" ] || stamp=$envf
-	if [ -n "$(find "$stamp" -mmin +10080 2>/dev/null)" ]; then
+	if [ -n "$(find "$stamp" -mmin "+$idle_minutes" 2>/dev/null)" ]; then
 		stale=1
 	elif printf '%s\n' "$this_keys" | grep -qxF "${c_host:-}/${c_repo:-}"; then
 		if list=$(open_numbers "${c_platform:-}" "${c_host:-}" "${c_repo:-}"); then

@@ -309,8 +309,13 @@ expect_file "portable lane output folder" "$pf/inputs/lanes"
 [ -n "$prun" ] && ok || bad "missing portable run ID"
 out=$(portable "$here/lock.sh" --run "$prun" step "$pf" lanes)
 expect_rc "step in a different shell" $? 0 "$out"
+# Simulate a long run that has just reported progress.
+renewed=$(readlink "$pf/lock" | sed 's/since=[^;]*/since=2020-01-01T00:00:00Z/')
+rm "$pf/lock"
+ln -s "$renewed" "$pf/lock"
 out=$(portable "$here/prepare.sh" 7)
-expect_rc "concurrent portable brief" $? 4 "$out"
+expect_rc "a recent step protects a long-running portable brief" $? 4 "$out"
+expect_in "step keeps the original start time" "$out" "since 2020-01-01T00:00:00Z"
 expect_in "portable lock description" "$out" "last step: lanes"
 case "$out" in *"$prun"*) bad "contender received the run ID" ;; *) ok ;; esac
 out=$(portable "$here/lock.sh" release "$pf")
@@ -477,6 +482,13 @@ echo '[{"iid": 9}]' >"$FAKE_DIR/open-mrs.json"
 head9=$(make_change team/app refs/merge-requests/9/head src/billing/charge.ts 'z')
 gitlab_mr 9 "$head9" "$old_base"
 followup=$(val "$(portable "$here/lock.sh" take "$folder8" --step lanes)" run_id)
+touch -t 202001010000 "$folder8/last-used"
+stopped='pid=;start=;since=2020-01-01T00:00:00Z;session=;run=stopped;step=lanes'
+abandoned="$data/pr-brief/gitlab.com/other/lib/2"
+mkdir -p "$abandoned/worktree"
+printf 'platform=gitlab\nhost=gitlab.com\nrepo=other/lib\nnumber=2\nkind=mr\n' >"$abandoned/mr.env"
+touch -t 202001010000 "$abandoned/mr.env"
+ln -s "$stopped" "$abandoned/lock"
 mkdir -p "$data/pr-brief/gitlab.com/other/lib/3"
 printf 'platform=gitlab\nhost=gitlab.com\nrepo=other/lib\nnumber=3\nkind=mr\n' >"$data/pr-brief/gitlab.com/other/lib/3/mr.env"
 touch -t 202001010000 "$data/pr-brief/gitlab.com/other/lib/3/mr.env"
@@ -488,6 +500,8 @@ expect_rc "cleanup run" $? 0 "$out"
 expect_file "cleanup skips the locked folder" "$folder8/worktree"
 expect_file "cleanup skips this session's own stopped run" "$folder10/worktree"
 expect_no_file "cleanup removes the unlocked closed MR" "$folder"
+expect_no_file "cleanup removes an abandoned portable brief" "$abandoned"
+expect_in "removed list includes the abandoned brief" "$out" "gitlab.com/other/lib/2"
 expect_no_file "cleanup removes a folder idle for 7 days" "$data/pr-brief/gitlab.com/other/lib/3"
 expect_file "cleanup keeps a recent folder of another repo" "$data/pr-brief/gitlab.com/other/lib/4"
 expect_in "removed list" "$out" "gitlab.com/team/app/7"
@@ -634,12 +648,39 @@ expect_rc "release by another session" $? 4 "$out"
 "$here/lock.sh" release "$lf" >/dev/null
 expect_eq "released" "$("$here/lock.sh" status "$lf")" "lock=free"
 
+# An unreadable timestamp isn't evidence that a run has stopped.
+ln -s "$stopped;updated=1" "$lf/lock"
+out=$(portable "$here/lock.sh" take "$lf")
+expect_rc "ambiguous lock age blocks automatic takeover" $? 4 "$out"
+rm "$lf/lock"
+
+# An interrupted portable run must not block the next brief indefinitely.
+ln -s "$stopped" "$lf/lock"
+expect_eq "expired portable lock" "$(portable "$here/lock.sh" status "$lf")" "lock=free"
+cp -R "$pf/current/" "$lf/stage-expired"
+out=$(portable "$here/save.sh" --run stopped "$lf" "$lf/stage-expired")
+expect_rc "expired run cannot save" $? 4 "$out"
+expect_no_file "expired run publishes nothing" "$lf/current"
+out=$(portable "$here/lock.sh" --run stopped step "$lf" saving)
+expect_rc "expired run cannot resume" $? 4 "$out"
+out=$(portable "$here/lock.sh" take "$lf")
+expect_rc "reclaim expired portable lock without --unlock" $? 0 "$out"
+new_id=$(val "$out" run_id)
+out=$(portable "$here/lock.sh" --run stopped release "$lf")
+expect_rc "expired run cannot release replacement" $? 4 "$out"
+out=$(portable "$here/lock.sh" --run "$new_id" release "$lf")
+expect_rc "replacement releases its lock" $? 0 "$out"
+
 # Two Claude sessions can share a long-lived process. Its live owner can
 # restart a stopped run, invalidating the previous run's ID.
 out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf")
 first_id=$(val "$out" run_id)
+live=$(readlink "$lf/lock" | sed 's/since=[^;]*/since=2020-01-01T00:00:00Z/')
+rm "$lf/lock"
+ln -s "$live" "$lf/lock"
 out=$(CLAUDE_CODE_SESSION_ID=two "$here/lock.sh" take "$lf")
-expect_rc "different session, same process" $? 4 "$out"
+expect_rc "different session, same live process even after seven days" $? 4 "$out"
+expect_in "new session sees the owner" "$out" "owner=pid $$"
 out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" take "$lf")
 expect_rc "same session restarts" $? 0 "$out"
 out=$(CLAUDE_CODE_SESSION_ID=one "$here/lock.sh" --run "$first_id" release "$lf")

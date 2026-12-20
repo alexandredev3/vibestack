@@ -3,6 +3,7 @@
 //
 // Usage: node-ts platform.ts <command> [args...]
 //   run-id                             a new ID for one brief or follow-up
+//   older-than <UTC time> <minutes>    yes only when the time is known to be older
 //   url <mr-url>                       host, repo, number, kind, platform of a PR/MR URL
 //   remote-key <git-remote-url>        host/repo of a remote, lowercased; empty when local
 //   fields <github|gitlab> <mr.json>   normalized MR fields as key=value lines
@@ -301,6 +302,15 @@ function main(argv: string[]) {
     case "run-id":
       process.stdout.write(`${randomUUID()}\n`);
       return;
+    case "older-than": {
+      const [time = "", minutes] = rest;
+      const stamp = new Date(time);
+      // Only expire timestamps in the format written by now_utc. JS also parses "1" as a date.
+      const expired = Date.now() - stamp.getTime() > Number(minutes) * 60_000 &&
+        stamp.toISOString().replace(".000Z", "Z") === time;
+      process.stdout.write(expired ? "yes\n" : "no\n");
+      return;
+    }
     case "url": {
       const u = parseMrUrl(rest[0] ?? "");
       if (!u) fail(`not a GitHub PR or GitLab MR URL: ${rest[0] ?? ""}`);

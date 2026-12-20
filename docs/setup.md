@@ -14,12 +14,16 @@ Only `grill-me`, `humanizer` and `setup-vibestack` allow automatic invocation in
 
 ## What depends on the host
 
-- **Models.** Workers inherit the parent model and reasoning level. Optional [setup](../skills/setup-vibestack/SKILL.md) saves per-role overrides in `~/.config/vibestack/models/<host>.md`, for example `codex.md` or `claude-code.md`. Claude Code falls back to an existing `~/.claude/rules/vibestack-models.md` when its new file is absent. Setup leaves that rule intact.
+- **Models.** Workers inherit the parent model and reasoning level. Optional [setup](../skills/setup-vibestack/SKILL.md) saves per-role overrides in `~/.config/vibestack/models/<host>.md`, for example `codex.md` or `claude-code.md`.
 - **Delegation.** Claude Code registers `vibestack:playbook-agent` and `vibestack:comment-sicko`. Other hosts can pass the same role files to fresh workers. With no workers, `swarm` can cover slices in sequence and `pr-brief` can run both analyses locally. Races, independent reviews and checks requiring different model families need those capabilities. See [delegation](../skills/playbook/references/delegation.md).
 - **History.** [History-based skills](../skills/playbook/references/history.md) use evidence from identified sessions on the current host. If the relevant history is unavailable, they report the gap. You can supply a transcript or handoff.
 - **Tools.** Some workflows need external tools. For example, `pr-brief` needs Git and an authenticated forge CLI, and `make-bot-ui` targets Claude Code routines.
 
 Other [Agent Plugins clients](https://agent-plugins.org/compatible-clients) control their own installation, skill names and permissions. Check the installed skill list and test a read-only task before depending on a workflow.
+
+## Upgrading from the old Claude Code rule
+
+Vibestack uses `~/.claude/rules/vibestack-models.md` only when `claude-code.md` is missing. Setup leaves the old rule intact. Claude Code can still [load it at startup](https://code.claude.com/docs/en/memory#user-level-rules), so conflicting choices may reach the same session. After verifying your settings in `claude-code.md`, move the old file outside `~/.claude/rules/` and start a new session.
 
 ## Work on the plugin
 

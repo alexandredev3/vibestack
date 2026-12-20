@@ -28,7 +28,7 @@ The parent gives you these paths:
 
 1. Start with the issues the PR/MR links: closing references, `issues.json`, and "Fixes #12" style lines in the description.
 2. Look for external keys such as `ABC-123` in the source branch, the title, the description and the commits.
-3. Read each ticket with an available tracker tool, such as an Atlassian or Linear MCP tool, `gh issue view`, or `glab api --method GET projects/<id>/issues/<iid>`.
+3. Read each ticket with an available tracker tool, such as an Atlassian or Linear MCP tool, `gh issue view`, or `glab api --method GET projects/<id>/issues/<iid>`. If the tracker tool isn't listed, use the host's tool search when available to find and load deferred tools.
 4. A ticket you can't read goes in `sources` with `read: false` and the reason. Never stop over it.
 
 ## Repo context

@@ -28,7 +28,7 @@ Open a todo list with one entry per phase before launching anything.
 
 Start fresh workers in parallel up to the host's limit. Keep writers isolated as described in the delegation guide. If workers are unavailable, handle independent coverage slices yourself in sequence and label the result as a single-agent pass. A race needs independent workers. Report a blocked race if you cannot run it.
 
-For repository work, name the exact starting revision in each brief. When a worker needs the user's uncommitted changes, share the current tree read-only or copy those changes into its isolated workspace.
+For repository work, name the exact starting revision in each brief. Share the user's checkout only for read-only inspection. Give each worker that switches revisions, builds, tests or benchmarks its own worktree or equivalent isolated checkout at the named revision. Copy in any required uncommitted changes. If isolation is unavailable, mark that slice `BLOCKED`.
 
 Every brief stands alone. Include the goal, scope, exact slice or race arm, how to verify, and what to report. Reports use `PASS`, `ISSUES`, or `BLOCKED` with evidence. A worker that can prove a defect reports `ISSUES` and lists every issue it can prove, not only the first.
 
