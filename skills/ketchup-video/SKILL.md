@@ -1,14 +1,14 @@
 ---
 name: ketchup-video
-description: "Catch the user up like /vibestack:ketchup, with a short subtitled video of slides for what happened and the waiting calls as text under it. Use for /vibestack:ketchup-video."
+description: "Catch the user up like ketchup, with a short subtitled video of slides for what happened and the waiting calls as text under it."
 disable-model-invocation: true
 ---
 
 # Ketchup video
 
-Follow [`/vibestack:ketchup`](../ketchup/SKILL.md), but show what happened in a short subtitled video instead of its summary and visuals. Its window starts at the last message the user wrote before `/vibestack:ketchup-video`, not before any earlier `/vibestack:ketchup`. Writing and rendering the video, outside the repo, is the one exception to its read-only rule. The reply is ketchup's opening sentence, the embedded video, one line naming any work left that you can do yourself, and the action items. When the video shows a call's options, call each option by the name the video gives it. If the render fails, say so in one line and give only the calls.
+Follow [`ketchup`](../ketchup/SKILL.md), but show what happened in a short subtitled video instead of its summary and visuals. Its window starts at the last message the user wrote before `ketchup-video`, not before any earlier `ketchup`. Writing and rendering the video, outside the repo, is the one exception to its read-only rule. The reply is ketchup's opening sentence, the embedded video, one line naming any work left that you can do yourself, and the action items. When the video shows a call's options, call each option by the name the video gives it. If the render fails, say so in one line and give only the calls.
 
-Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
+Read sibling skills at `../<name>/SKILL.md` relative to this file. For principles, prefix the folder name with `principle-`.
 
 ## Slides
 

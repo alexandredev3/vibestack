@@ -1,6 +1,6 @@
 ---
 name: arena
-description: "Spawn N parallel candidates at the same task, pick a base, graft the strongest parts of the losers into it. Use for /vibestack:arena, 'arena this', 'throw it in the arena', or when one attempt at a non-trivial artifact would lock in the wrong shape."
+description: "Spawn N parallel candidates at the same task, pick a base, graft the strongest parts of the losers into it. Use for 'arena this', 'throw it in the arena', or when one attempt at a non-trivial artifact would lock in the wrong shape."
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Open a todo list with one entry per phase (Frame, Fan out, Cross-judge, Pick, Graft, Verify) before launching anything.
 
-Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
+Read sibling skills at `../<name>/SKILL.md` relative to this file. For principles, prefix the folder name with `principle-`.
 
 ## Phase A: Frame
 
@@ -16,18 +16,18 @@ Every candidate gets the same prompt, so the prompt is the contract.
 
 1. State the artifact each candidate is producing.
 2. Derive the rubric, 3-6 concrete gradeable criteria for what success looks like on *this* task. It is the picker's tool in Phase D. Candidates only see the task.
-3. Pick the runners from the `arena runners` line in `~/.claude/rules/vibestack-models.md`, by default `fable high`, `opus high`, and `sonnet high`. Pass each entry as the Agent call's `model` and `effort`, so `opus high` is `model: "opus"`, `effort: "high"`. An `auto` or `inherit-parent` entry is the parent model, so omit `model` and `effort`. If the Agent tool rejects a value, fall back to the role's default, then omit `model`, and say so. A value's family is its model, so `opus`, `sonnet`, `haiku`, and `fable` are separate families. Spawn more for multiple design directions, and repeat one model when the work is generation-bound, not judgment-sensitive. Pick each subagent's reasoning level per the Subagents section of the **playbook** skill.
-4. Give each candidate its own output location (a git worktree where possible, otherwise `/tmp/arena-<slug>/candidate-<n>/`), per the **separate-before-serializing-shared-state** principle skill.
+3. Read [delegation](../playbook/references/delegation.md). Use `arena runners` unless the calling skill names a different panel. Run one fresh candidate per entry. Default to three independent attempts on the parent model. If independent attempts are unavailable, report that limitation and stop the comparison.
+4. Give each candidate its own output location per **separate-before-serializing-shared-state**. Use isolated worktrees for code and separate directories in a fresh temporary folder for standalone artifacts.
 
 ## Phase B: Fan out
 
-Spawn all N subagents in one message, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
+Launch the candidates in parallel up to the host's limit, each with the task, the path to the shared grounding, its own output path, and instructions to produce the artifact and a short rationale naming the alternatives it considered and what it rejected.
 
 If a candidate produces no output, proceed with N-1 and note the dropout.
 
 ## Phase C: Cross-judge
 
-After all Phase B candidates complete, spawn one judge with `subagent_type: "general-purpose"` from the `arena cross-judge pool` line in `~/.claude/rules/vibestack-models.md`, by default `opus high`, `sonnet high`. Its brief says "Read-only. Do not edit, write, or commit files." Check `git status` afterward. The judge never runs on the parent's model family, so use the first entry from another family. An `auto` or `inherit-parent` entry is the parent model. If you do not know the parent's model, use the first real value and say that the family check did not run. If the Agent tool rejects a value, use the next entry from another family, or skip the judge, and say so. While you read in Phase D, the judge scores each candidate, by path label, on each rubric criterion and recommends a base.
+After the candidates finish, use the cross-family judge selection in [delegation](../playbook/references/delegation.md). If available, give the judge read-only access to the labeled candidates and rubric. Ask it to score each candidate on each criterion and recommend a base while you read in Phase D. Check `git status` afterward.
 
 ## Phase D: Pick a base
 

@@ -5,9 +5,11 @@
 # the clone's object store, and checks it out in the MR folder's own worktree
 # with hooks off. It never touches the clone's working tree, index or branches.
 #
-# Usage: prepare.sh --data DIR [--fresh] [--area AREA] [--unlock] [<number>|<url>]
+# Usage: prepare.sh [--data DIR] [--fresh] [--area AREA] [--unlock] [<number>|<url>]
 #   --data    the plugin data folder; MR folders live under
-#             DIR/pr-brief/<host>/<repo>/<number>/
+#             DIR/pr-brief/<host>/<repo>/<number>/. Required in Claude Code
+#             unless CLAUDE_PLUGIN_DATA is set. Other hosts default to
+#             vibestack under XDG_DATA_HOME (default ~/.local/share).
 #   --fresh   run a full brief even when the head and base didn't move
 #   --area    get the saved brief ready for "go deeper" on AREA
 #   --unlock  take the lock from a live session; ask the user first
@@ -19,7 +21,8 @@
 # was untouched for 7 days, or when it belongs to this clone's repos and its
 # PR/MR is no longer open.
 #
-# Prints key=value lines, also saved to <folder>/inputs/meta.env:
+# Prints run_id= for lock.sh --run and save.sh --run, then the following
+# key=value lines, also saved to <folder>/inputs/meta.env:
 #   mode            full | reuse | deeper
 #   folder worktree inputs stage previous
 #   platform host repo number kind remote web_url title state draft
@@ -30,8 +33,9 @@
 # Exit codes: 0 ready, and this session holds the lock; 1 bad input or a
 # failed command; 2 gh/glab missing or not logged in (prints login=...);
 # 3 the PR/MR can't be resolved (no matching remote, not found, or the
-# current branch has none); 4 another live session holds the lock (prints
-# owner=...); 5 --area can't run (no saved brief, or the head moved).
+# current branch has none); 4 another run holds the lock (prints owner=...
+# and a hint if in this session); 5 --area can't run (no saved brief, or
+# the head moved).
 set -u
 
 case "${1:-}" in
@@ -41,7 +45,7 @@ esac
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 
-data="" fresh=0 area="" unlock=0 target=""
+data="" fresh=0 area="" unlock="" target=""
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--data) [ $# -ge 2 ] || die "--data needs a folder"; data=$2; shift 2 ;;
@@ -52,7 +56,16 @@ while [ $# -gt 0 ]; do
 	*) [ -z "$target" ] || die "more than one PR/MR given: $target $1"; target=$1; shift ;;
 	esac
 done
-[ -n "$data" ] || die "--data is required (see -h)"
+[ -n "$data" ] || data=${CLAUDE_PLUGIN_DATA:-}
+if [ -z "$data" ]; then
+	if [ "${CLAUDECODE:-}" = 1 ] || [ -n "${CLAUDE_PID:-}${CLAUDE_CODE_SESSION_ID:-}${CLAUDE_PLUGIN_ROOT:-}" ]; then
+		die "in Claude Code, pass the expanded CLAUDE_PLUGIN_DATA path with --data"
+	fi
+	case "${XDG_DATA_HOME:-}" in
+	/*) data="$XDG_DATA_HOME/vibestack" ;;
+	*) data="${HOME:?missing home directory}/.local/share/vibestack" ;;
+	esac
+fi
 mkdir -p "$data/pr-brief" || die "cannot create $data/pr-brief"
 root=$(cd "$data/pr-brief" && pwd -P)
 
@@ -164,10 +177,8 @@ mkdir -p "$folder" || die "cannot create $folder"
 
 step=brief
 [ -n "$area" ] && step=deeper
-if ! lock_take "$folder" "$step" "$unlock"; then
-	echo "owner=$(lock_describe "$(lock_record "$folder")")"
-	die "$kind $number is locked by another Claude session" 4
-fi
+new_run
+lock_take "$folder" "$step" --kind brief ${unlock:+--unlock} || exit_with_lock_conflict "$folder" "$kind $number"
 locked=1
 
 # ---------- cleanup pass ----------
@@ -187,6 +198,16 @@ open_numbers() { # open_numbers <platform> <host> <repo>: open PR/MR numbers, or
 	cat "$f.list"
 }
 
+mr_closed() {
+	local env_file=$1 expected_file c_platform="" c_host="" c_repo="" c_number="" list
+	read_kv "$env_file" c_ || return 1
+	expected_file="$root/$c_host/$c_repo/$c_number/mr.env"
+	[ "$env_file" = "$expected_file" ] || return 1
+	printf '%s\n' "$this_keys" | grep -qxF "$c_host/$c_repo" || return 1
+	list=$(open_numbers "$c_platform" "$c_host" "$c_repo") || return 1
+	! printf '%s\n' "$list" | grep -qxF -- "$c_number"
+}
+
 remove_mr_folder() { # remove_mr_folder <folder>
 	local g=$1 wc="" d
 	if [ -e "$g/worktree" ]; then
@@ -202,23 +223,11 @@ remove_mr_folder() { # remove_mr_folder <folder>
 removed=""
 while IFS= read -r envf; do
 	g=$(dirname "$envf")
-	read_kv "$envf" c_
-	stale=0
+	[ "$g" != "$folder" ] || continue
 	stamp="$g/last-used"
 	[ -e "$stamp" ] || stamp=$envf
-	if [ -n "$(find "$stamp" -mmin +10080 2>/dev/null)" ]; then
-		stale=1
-	elif printf '%s\n' "$this_keys" | grep -qxF "${c_host:-}/${c_repo:-}"; then
-		if list=$(open_numbers "${c_platform:-}" "${c_host:-}" "${c_repo:-}"); then
-			printf '%s\n' "$list" | grep -qxF "${c_number:-}" || stale=1
-		fi
-	fi
-	[ $stale = 1 ] || continue
-	# This session's own folders are never cleaned: this run's MR, which may
-	# hold the brief to reuse, and any run of ours stopped with Ctrl-C.
-	[ "$(lock_state "$g")" = mine ] && continue
-	# Taking the lock skips a folder in use and stops a session from starting on it now.
-	lock_take "$g" cleanup 0 || continue
+	[ -n "$(find "$stamp" -mmin "+$idle_minutes" 2>/dev/null)" ] || mr_closed "$envf" || continue
+	lock_take "$g" cleanup --kind cleanup --owner $$ || continue
 	remove_mr_folder "$g"
 	removed="$removed ${g#"$root"/}"
 done < <(find "$root" \( -name worktree -o -name runs -o -name 'stage-*' -o -name inputs \) -prune -o -type f -name mr.env -print 2>/dev/null)
@@ -227,7 +236,7 @@ done < <(find "$root" \( -name worktree -o -name runs -o -name 'stage-*' -o -nam
 
 in="$folder/inputs"
 rm -rf "$in" "$folder"/stage-*
-mkdir -p "$in" || die "cannot create $in"
+mkdir -p "$in/lanes" || die "cannot create $in/lanes"
 printf 'platform=%s\nhost=%s\nrepo=%s\nnumber=%s\nkind=%s\nclone=%s\n' \
 	"$platform" "$host" "$repo" "$number" "$kind" "$common" >"$folder/mr.env"
 touch "$folder/last-used"
@@ -383,5 +392,6 @@ mkdir -p "$stage" || die "cannot create $stage"
 		"$threads" "$open_threads" "$threads_truncated" "${removed# }"
 	[ -n "$area" ] && printf 'area=%s\n' "$area"
 } >"$in/meta.env"
+printf 'run_id=%s\n' "$run_id"
 cat "$in/meta.env"
 ok=1

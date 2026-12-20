@@ -1,7 +1,7 @@
 {
   "name": "vibestack",
-  "version": "0.15.49",
-  "description": "AI Stack for vibe coders. Vibestack helps you write less, but higher quality code. rigorous agent workflows you can parallelize with confidence.",
+  "version": "0.16.0",
+  "description": "Engineering playbooks, review workflows and verification skills for coding agents.",
   "author": {
     "name": "Alexandre Costa"
   },
@@ -13,5 +13,9 @@
     "principles",
     "agent-style",
     "subagents"
+  ],
+  "agents": [
+    "./skills/playbook/references/playbook-agent.md",
+    "./skills/no-comments/references/comment-sicko.md"
   ]
 }

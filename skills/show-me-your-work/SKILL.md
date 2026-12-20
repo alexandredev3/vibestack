@@ -1,6 +1,6 @@
 ---
 name: show-me-your-work
-description: "Keep a reviewable decision trail for long-running or unattended work: a TSV log with one row per decision (what, why, evidence, result). Local by default; commit it when a reviewer needs the trail to trust the result. Use for /vibestack:show-me-your-work, autonomous or multi-phase runs, or work a human reviews after stepping away."
+description: "Keep a reviewable decision trail for long-running or unattended work. Log one TSV row per decision (what, why, evidence, result). Keep it local by default. Commit it when a reviewer needs the trail to trust the result. Use for autonomous or multi-phase runs, or work a human reviews after stepping away."
 disable-model-invocation: true
 ---
 
@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Keep one canonical log.
 
-Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
+Read sibling skills at `../<name>/SKILL.md` relative to this file. For principles, prefix the folder name with `principle-`.
 
 ## The format
 
@@ -37,7 +37,7 @@ ts	phase	decision	why	evidence	result
 
 Write each entry the way you'd tell a teammate what you did. Plain words, concrete actions, no AI speak or abstract jargon (the **humanizer** skill applies to log text too).
 
-Use the helper `scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>`. It stamps `ts`, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, or `@` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
+Run `bash <skill-dir>/scripts/log.sh <logfile> <phase> <decision> <why> <evidence> <result>` using this file's directory and an absolute log path. It stamps `ts`, writes the header on first use, strips stray tabs/newlines, and prefixes any cell starting with `=`, `+`, `-`, or `@` with a single quote. A bare `printf` appending a row works too, but mind those same bytes if cells come from generated or user-supplied text.
 
 Log decision points and checkpoints, not every action: a fork chosen, a unit completed with its verification result, a pivot or revert with its trigger, a blocker surfaced, a gate fixed. For loop runs, one row per iteration. Skip the trivial and self-evident.
 
@@ -54,26 +54,28 @@ Commit it only when the work is ambitious enough that a reviewer needs the trail
 - Append-only. A wrong call gets a new row that supersedes it. Never edit or delete history.
 - Prefer evidence produced by committed scripts over hand-made one-offs (the **encode-lessons-in-structure** principle skill).
 
-## Audit the log against the transcript
+## Audit the log
 
-At the end of the run, before handing back, check the log told the truth. Read this run's transcript, the newest `.jsonl` directly in `~/.claude/projects/<slug>/`, where `<slug>` is the working directory's absolute path with each non-alphanumeric character turned into `-`. Don't glob across `~/.claude/projects/*/`. That reads unrelated private chats. Walk this run's rows against what actually happened. Each stretch of them begins at one of this run's `start` rows, or at the first row if this run created the log, and ends at the next `start` row of another run:
+Before handing back, use [session evidence](../playbook/references/history.md) to identify this run's transcript or tool trace. If the record is incomplete, check what you can against the visible conversation and the original artifacts. Report the limits of the audit and mark claims without evidence `INCONCLUSIVE`. Never infer a correction from a missing record.
+
+Check only this run's rows. Each stretch begins at one of this run's `start` rows, or at the first row if this run created the log, and ends at another run's `start` row.
 
 - Check that every row maps to a real decision or action.
 - Check that each row's evidence resolves and shows what the row claims.
 - A fork, pivot, or abandoned approach that shaped the work but isn't logged is a gap. Add it.
 
-Correct the log, not the story. The audit never edits or removes a row, even an invented one. When a row records neither a real decision nor a real action, or its claim or evidence is wrong, add a row that supersedes it with what actually happened and a pointer that resolves. This audit does not check rows outside this run's stretches. If this run's own work shows one of them is wrong, supersede it like any wrong call.
+Only supersede a row when evidence shows it's wrong. Append what actually happened with a pointer to that evidence. Leave the original row intact.
 
 ## Cross-model review of the trail
 
-Before handing back, spawn a subagent on another model family than the one that did the work. `opus`, `sonnet`, `fable`, and `haiku` are separate families. Use `opus`, or `sonnet` when the work ran on Opus. Self-review is not a substitute. The subagent reads the audit trail and the run's transcript, then flags what the user should pay attention to. Not a redo of the work, a scan for what's suboptimal or risky. Pick each subagent's reasoning level for the job, per the Subagents section of the **playbook** skill.
+Follow [delegation](../playbook/references/delegation.md) to request a fresh reviewer from another model family. If that isn't available, report that the cross-model review didn't run. Give the reviewer the trail and only this run's identified evidence. Ask it to flag the following risks.
 
 - Decisions logged with weak or absent evidence.
 - Verification steps skipped or claimed without proof in the transcript.
 - Choices that look risky in hindsight (premature, scope-creeping, papering over a symptom).
 - Gaps the user would otherwise miss on a casual skim.
 
-Every reply for a run that produced a trail ends with an "Attention" section. Lead with the reviewer's model on its own line (`reviewed by <model>`), then list each flag pointing to specific rows or moments. "No flags" is a valid value. The model name is not.
+End the reply with an "Attention" section. State who reviewed the trail or why cross-model review was unavailable, then list audit gaps and flags with the relevant rows. Say "No flags" only after a completed review with no findings.
 
 ## Reviewing the trail
 

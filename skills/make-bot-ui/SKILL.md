@@ -12,7 +12,7 @@ Build a page the user clicks. A server on this computer POSTs JSON to a schedule
 
 ## Create the scheduled task
 
-`/schedule` can't add an API trigger, so the user creates the task on the web. Tell the user to open `https://claude.ai/code/routines`, click **New task** (**New routine** in some accounts), and set these fields:
+The user creates the Claude Code routine on the web. Tell the user to open `https://claude.ai/code/routines`, click **New task** (**New routine** in some accounts), and set these fields:
 
 - Name: a short name for this UI
 - Trigger: **API**
@@ -37,7 +37,7 @@ The URL looks like `https://api.anthropic.com/v1/claude_code/routines/<id>/fire`
 
 ## Request the token
 
-Do not accept the token in chat. Claude Code has no secret-request card. Write the server config in that UI's own directory with `url` set and `key` empty. Give the user the file's path and ask them to paste the token into `key`, then stop. That request is the whole turn.
+Do not accept the token in chat. Write the server config in that UI's own directory with `url` set and `key` empty. Give the user the file's path and ask them to paste the token into `key`, then stop. That request is the whole turn.
 
 After the user saves the file, you do not see the value. Do not read that file. Do not print the value. Do not log the value.
 
@@ -64,7 +64,7 @@ Before you tell the user that the UI is live, probe once with a harmless payload
 Use an action that the prompt ignores.
 
 If a POST can fail, append the same JSON to a local log.
-Skipped in Claude Code: draining that log from the task. A run is a cloud session and cannot read this computer's files.
+The remote Claude Code routine cannot drain a log stored on this computer.
 Do not poll as the primary path. Do not send media bytes to the Fire URL.
 
 ## Put the page on the tailnet

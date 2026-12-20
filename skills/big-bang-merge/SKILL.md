@@ -8,7 +8,7 @@ disable-model-invocation: true
 
 Keep a change from landing as one giant PR or MR. Check whether it needs a split, propose one only when it does, and land the result as a stack of drafts.
 
-Other vibestack skills named here in bold live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one. The scripts live in `${CLAUDE_SKILL_DIR}/scripts/`. Run any of them with `-h` for its usage and output keys, and run `scripts/test.sh` after changing one.
+Read sibling skills at `../<name>/SKILL.md` relative to this file. For principles, prefix the folder name with `principle-`. Run scripts from this skill's `scripts/` directory by absolute path. Use `-h` for usage and output keys, and run `scripts/test.sh` after changing one.
 
 Run everything this skill writes through the **humanizer** skill: the proposal, commit messages, and PR/MR titles and descriptions. Add no attribution anywhere: no `Co-Authored-By`, no "Generated with", no tool or model name.
 
@@ -121,13 +121,13 @@ Review the stack once, before anything is pushed.
 
 If an installed skill reviews branches for this project, run it on the top branch. One pass covers the whole stack.
 
-Otherwise spawn one reviewer with the Agent tool and `subagent_type: "general-purpose"`. Run it on another model family than the one that wrote the code. Use `opus`, or `sonnet` when the work ran on Opus. Pick its reasoning level for the job, per the Subagents section of the **playbook** skill. Give it the workspace path, the approved proposal, each branch with its base in landing order, and this brief:
+Otherwise use a fresh reviewer from a different model family, following [delegation](../playbook/references/delegation.md). Give it the workspace path, the approved proposal, each branch with its base in landing order, and this brief.
 
 > Read-only. Do not edit, write, stage, or commit files, and do not switch branches. Read each PR with `git diff <base>...<branch>`, and read a file as an earlier PR leaves it with `git show <branch>:<path>`. Report bugs: wrong results, crashes, lost data, and security holes. Also report a PR that works only after a later PR lands, and a PR whose diff does not do what the proposal says. For each finding give the PR, `file:line`, the defect, and the input or state that triggers it. Leave out style, naming, and structure. No findings is a valid result.
 
 Give the reviewer nothing else from the conversation, so it reads the code without your reasoning. While it runs, do steps 1 and 2 of Open the stack, and push nothing until it reports. When it reports, run `git status` to confirm it changed nothing. Confirm each finding in the code before you act on it.
 
-If the Agent tool is unavailable or the reviewer fails, skip the review and say so in one line, for example `Review skipped: the reviewer did not start.`
+If an independent cross-family review is unavailable or fails, skip it and tell the user why.
 
 Fix real bugs in the PR that owns the code with the fixup rebase above, and rerun the checks on the branches it moved. Don't review again after the fixes. After a project review skill, leave the other findings where it wrote them. After the reviewer, list them in the reply.
 

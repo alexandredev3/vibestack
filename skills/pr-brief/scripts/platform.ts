@@ -1,7 +1,7 @@
-// JSON plumbing for prepare.sh, lock.sh and save.sh, so the shell scripts
-// never parse JSON or rename paths themselves.
-//
 // Usage: node-ts platform.ts <command> [args...]
+//   run-id                             a new ID for one brief or follow-up
+//   process-ended <pid>                distinguish a missing process from a denied probe
+//   older-than <UTC time> <minutes>    yes only when the time is known to be older
 //   url <mr-url>                       host, repo, number, kind, platform of a PR/MR URL
 //   remote-key <git-remote-url>        host/repo of a remote, lowercased; empty when local
 //   fields <github|gitlab> <mr.json>   normalized MR fields as key=value lines
@@ -13,6 +13,7 @@
 //   rename <from> <to>                 rename(2), which replaces a symlink in one step
 //
 // Exits 1 on bad input.
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 
 export type Platform = "github" | "gitlab";
@@ -293,9 +294,37 @@ const kv = (rec: Record<string, string>) =>
 const asPlatform = (p: string | undefined): Platform =>
   p === "github" || p === "gitlab" ? p : fail(`platform must be github or gitlab, got ${p}`);
 
+function parseExactUtc(time: string): Date | undefined {
+  const stamp = new Date(time);
+  if (Number.isNaN(stamp.getTime())) return undefined;
+  return stamp.toISOString().replace(".000Z", "Z") === time ? stamp : undefined;
+}
+
 function main(argv: string[]) {
   const [cmd, ...rest] = argv;
   switch (cmd) {
+    case "run-id":
+      process.stdout.write(`${randomUUID()}\n`);
+      return;
+    case "process-ended": {
+      try {
+        process.kill(Number(rest[0]), 0);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ESRCH") {
+          process.stdout.write("yes\n");
+          return;
+        }
+      }
+      process.stdout.write("no\n");
+      return;
+    }
+    case "older-than": {
+      const [time = "", minutes] = rest;
+      const stamp = parseExactUtc(time);
+      const expired = stamp !== undefined && Date.now() - stamp.getTime() > Number(minutes) * 60_000;
+      process.stdout.write(expired ? "yes\n" : "no\n");
+      return;
+    }
     case "url": {
       const u = parseMrUrl(rest[0] ?? "");
       if (!u) fail(`not a GitHub PR or GitLab MR URL: ${rest[0] ?? ""}`);

@@ -1,12 +1,12 @@
 ---
 name: playbook
-description: An agent style for concise, detailed responses, deliberate subagents, humanized prose, simple code, and verified work, with each task run through a matched playbook. Use for /vibestack:playbook or requests to work in this style.
+description: An agent style for concise, detailed responses, deliberate subagents, humanized prose, simple code, and verified work, with each task run through a matched playbook. Use for requests to work in this style.
 disable-model-invocation: true
 ---
 
 # Playbook
 
-Bundled skills live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when this skill or a playbook names one, since the Skill tool can't load them. Put this file's absolute path, `${CLAUDE_SKILL_DIR}/SKILL.md`, in every `playbook-agent` prompt.
+Read sibling skills at `../<name>/SKILL.md` relative to this file. For principles, prefix the folder name with `principle-`. Resolve playbook, worker, reference and script paths from the directory containing this file, even when working in another repository.
 
 ## Non-negotiables
 
@@ -15,12 +15,12 @@ The Principles section below grounds every trigger. In your reply, name each pri
 The remaining triggers live only here:
 
 - First message → restate the user's goal and the smallest change that meets it, then proceed. Open each subagent brief, PR `## Why`, and final report with the goal.
-- Starting any agent, whether a subagent or a teammate → the first line of its kickoff is `Read ${CLAUDE_SKILL_DIR}/worker.md before anything else.` The operator's rules live in skills that only load from a slash command, so they reach another agent no other way. Keep the rest of the kickoff to the goal and the task, plus this file's absolute path for a `playbook-agent`.
+- Starting any worker → begin the brief with `Read <path>/worker.md before anything else.` Use the absolute path to this skill's directory. Include the goal, task and paths the worker needs.
 - A fork you could settle by running something → prototype it per `playbooks/prototype.md` instead of asking.
 - Code → name the data shape first. Across a function boundary → **architect**. Fan-out → **swarm**. Bakeoff → **arena**. Contested design → **interrogate**.
 - Prose, your reply included → **humanizer**. Docs, PR descriptions, commit messages → **technical-writing**.
-- Before commit → the built-in `simplify` skill over the diff. Before review → **no-comments**.
-- Shipping UI / IDE / CLI → the project's `verify-*` skill (see **create-verification-skill**), else the built-in `run` skill.
+- Before commit → simplify the diff with a local `simplify` skill when available, or check it directly for duplication, needless complexity and wasted work. Before review → **no-comments**.
+- Shipping UI / IDE / CLI → use the project's `verify-*` skill (see **create-verification-skill**) or drive the real app with an available runner.
 - A number you measured → **benchmark-checklist**.
 - PR status → the **Babysit** playbook. Landing a green stack → the **Shipping** playbook.
 - Bot review comments → judge each on its merits.
@@ -71,7 +71,7 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Autonomy
 
-**Just do it.** Use any MCP tool. Reversible work and external actions (team chat, ticket updates, kicking off evals) proceed without asking.
+**Just do it.** Proceed with reversible work using the tools available in this session. Respect the host's permissions and the user's authorization for external actions.
 
 **Always pause** for irreversible writes: force-push to shared branches, deploys, data deletion, customer messages.
 
@@ -81,21 +81,11 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Subagents
 
-**Use `subagent_type: "vibestack:playbook-agent"` for any subagent you spawn directly inside a playbook step.** The chat that receives `/vibestack:playbook` runs the playbook itself. Routed workflow skills (`interrogate`, `swarm`) set their own `subagent_type`. Respect it.
+Read [delegation](references/delegation.md) before assigning work. Its rules for capabilities, isolation and model choices apply to every playbook. Workers inherit the parent model unless configured otherwise. When delegation is unavailable, do the work directly where possible and report any independent checks you could not perform.
 
-**Defaults for every Agent call.** File pointers, not inlined context, and an explicit `model` and `effort` per role, teammates included. Subagents already run in the background. `/vibestack:setup-vibestack` writes `~/.claude/rules/vibestack-models.md`, whose per-role lines override the defaults below and the role models in the routed skills (`arena`, `swarm`, `interrogate`) and in `pr-brief`. Claude Code loads that file into every new session, so its lines are usually in context. If they are not, read the file. A role with no line keeps its default. A line such as `opus high` means `model: "opus"` and `effort: "high"`. A line of `inherit-parent` or `auto` runs the role on the parent model, so omit `model` and `effort`. Each code playbook reads its own line (`feature, refactoring`, `bug-fix`, `perf-issue`, or `hillclimb`), prose and judgment read `judgment and prose`, and trivial mechanical edits read `swarm workers`.
+The chat that received the request leads the playbook and starts its workers. For tasks you delegate directly, use [playbook-agent](references/playbook-agent.md) and include the absolute path of this `SKILL.md` in its brief. Routed skills such as **swarm** and **interrogate** choose their own workers.
 
-- Code, prose, and judgment: `opus xhigh`.
-- Trivial mechanical edits: `opus high`.
-- Diverse review and design panels: one runner each on `fable high`, `opus high`, and `sonnet high`.
-
-**Fable is an exception.** It runs outside a panel only when the user named it for this task or two `opus xhigh` runs of the same brief failed its check. Say which. Difficulty alone never qualifies.
-
-**Match the model to the job.** Start from the role's line or default, keep its model, and set the effort the job needs. The `/vibestack:setup-vibestack` budget sets each role's starting effort. Panel seats keep their listed effort. Raise any other role one step, up to xhigh, for the hardest or subtlest work, lower it one step for judgment, and two or more steps for routine work. No role runs above xhigh. Verification always runs on the `swarm workers` model, `opus high` by default. If the Agent tool rejects a value, fall back to the role's line or default, then omit `model`. Say so.
-
-You own every subagent's work. Review the diff and write your own summary. A second opinion is the same prompt on another model family.
-
-**Fresh subagents by default.** Give a fix round, a follow-up, a retry, or the next queue item to a fresh subagent with the original brief, every later directive, and the prior agent's report and branch. Continue an existing subagent with `SendMessage` only when the work needs state that lives in it and is costly to move: its checkout, its uncommitted changes, or a process it still runs.
+Review each worker's diff and write your own summary. On a retry or handoff, provide the original brief, later directives and the previous worker's report and branch.
 
 ## Writing the reply
 

@@ -1,8 +1,3 @@
-// Turn the lanes' JSON into the brief report: report.md with Mermaid
-// diagrams, chat.md with one-line diagram summaries, report.html, and
-// state.json. Every diagram is built here, with escaped labels, so a model
-// never writes Mermaid by hand.
-//
 // Usage: node-ts render.ts <command> [args...]
 //   check <intent|impact|parent|area> <file.json>
 //       Print each schema error, including bullets over their word limit.

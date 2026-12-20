@@ -1,0 +1,18 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "vibestack",
+  "version": "0.16.0",
+  "description": "Engineering playbooks, review workflows and verification skills for coding agents.",
+  "author": {
+    "name": "Alexandre Costa"
+  },
+  "license": "MIT",
+  "keywords": [
+    "vibestack",
+    "playbook",
+    "workflow",
+    "principles",
+    "agent-style",
+    "subagents"
+  ]
+}
