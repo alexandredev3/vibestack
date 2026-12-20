@@ -23,11 +23,14 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 
 if [ "${1:-}" = --run ]; then use_run "${2:-}"; shift 2; fi
-f=${1:?}
+f=${1:-}
 stage=${2:-}
 keep=0
-[ "${3:-}" = --keep-lock ] && keep=1
+[ -n "$f" ] || die "missing mr-folder (see -h)"
 [ -n "$stage" ] || die "missing stage-dir (see -h)"
+shift 2
+if [ "${1:-}" = --keep-lock ]; then keep=1; shift; fi
+end_args "$@"
 [ -d "$f" ] || die "no such MR folder: $f"
 [ -d "$stage" ] || die "no such stage: $stage"
 f=$(cd "$f" && pwd -P)

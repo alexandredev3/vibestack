@@ -2,10 +2,11 @@
 # Take, check, or release the lock on one MR folder. A brief, "go deeper" and
 # follow-ups (blast-radius, teach) each hold it while they run, so a cleanup
 # or a second session can't change the folder under them.
-# Without a stable process ID, a lock expires 7 days after take or the last step.
+# With no stable process ID or a hidden owner, locks expire after 7 idle days.
 #
 # Usage: lock.sh [--run ID] <command> <mr-folder> [options]
-#   --run ID                         use the run_id from prepare.sh or take
+#   --run ID                         put this first for status, step and release
+#                                    using the run_id from prepare.sh or take
 #   status <folder>                  print lock=free|mine|held, and the owner when held
 #   take <folder> [--step NAME] [--unlock]
 #                                    take the lock; --unlock takes it from a live
@@ -14,8 +15,8 @@
 #   step <folder> NAME               record what the owner is doing now
 #   release <folder>                 drop the lock if this session holds it
 #
-# Exit codes: 0 done; 1 bad input; 4 another live session holds the lock
-# (its owner is printed as owner=...).
+# Exit codes: 0 done; 1 bad input or a failed command; 4 lock unavailable
+# or lost. A failed step prints lock=free if the lock is missing or expired.
 set -u
 
 case "${1:-}" in
@@ -31,20 +32,21 @@ f=${2:-}
 [ -n "$f" ] || die "missing mr-folder (see -h)"
 shift 2
 
-held() {
-	echo "lock=held"
-	echo "owner=$(lock_describe "$(lock_record "$f")")"
-	exit 4
+show_status() {
+	local state
+	state=$(lock_state "$f")
+	echo "lock=$state"
+	if [ "$state" = held ]; then echo "owner=$(lock_describe "$(lock_record "$f")")"; fi
+	exit "${1:-0}"
 }
 
 case "$cmd" in
 status)
-	state=$(lock_state "$f")
-	echo "lock=$state"
-	[ "$state" = held ] && echo "owner=$(lock_describe "$(lock_record "$f")")"
-	exit 0
+	end_args "$@"
+	show_status
 	;;
 take)
+	[ -z "$run_id" ] || die "take starts a new run and does not accept --run"
 	step=follow-up force=0
 	while [ $# -gt 0 ]; do
 		case "$1" in
@@ -55,17 +57,21 @@ take)
 	done
 	[ -d "$f" ] || die "no such MR folder: $f"
 	new_run
-	lock_take "$f" "$step" "$force" || held
+	lock_take "$f" "$step" "$force" || lock_conflict "$f"
 	echo "lock=mine"
 	printf 'run_id=%s\n' "$run_id"
 	;;
 step)
-	[ $# -ge 1 ] || die "step needs a name"
-	lock_set_step "$f" "$1" || held
+	case "${1:-}" in "" | -*) die "step needs a name (put --run ID first, see -h)" ;; esac
+	step=$1
+	shift
+	end_args "$@"
+	lock_set_step "$f" "$step" || show_status "$?"
 	echo "lock=mine"
 	;;
 release)
-	lock_release "$f" || held
+	end_args "$@"
+	lock_release "$f" || show_status "$?"
 	echo "lock=free"
 	;;
 *) die "unknown command: $cmd (see -h)" ;;

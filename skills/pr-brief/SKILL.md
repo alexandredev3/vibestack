@@ -58,15 +58,18 @@ For a "go deeper" follow-up, use the same PR/MR and pass the requested area with
 "S/prepare.sh" [--data "D"] [--fresh] [--area <area>] [<number>|<url>]
 ```
 
-It resolves the PR/MR, takes the MR folder's lock, runs the cleanup pass, fetches the head with hooks off, moves the worktree, and writes the inputs. Keep the `run_id` printed on success and pass it as `--run <run_id>` to every step, save and release for this run, even in a new shell. The other key=value lines are also saved to `<inputs>/meta.env`. `prepare.sh -h` documents every key.
+It resolves the PR/MR, takes the MR folder's lock, runs the cleanup pass, fetches the head with hooks off, moves the worktree, and writes the inputs. Keep the `run_id` printed on success. Put `--run <run_id>` first on every step, save and release for this run, even in a new shell. The other key=value lines are also saved to `<inputs>/meta.env`. `prepare.sh -h` documents every key.
 
 | Exit | Do |
 |---|---|
 | 0 | Go on. This session now holds the lock. |
+| 1 | If Claude Code needs the plugin data path, retry with the expanded `--data "D"`. Otherwise show the error and stop. |
 | 2 | Show the `login=` command and stop. |
 | 3 | Show the error and stop. |
-| 4 | Another run holds the lock. Show the owner details and explain that the user can pass `--unlock` if the run has stopped. Then handle `--unlock` as described below, or stop. |
+| 4 | Show the owner. If there's a `hint=` for this session, follow the recovery steps below. Otherwise explain that the user can pass `--unlock` if the run has stopped. Then handle `--unlock` as described below, or stop. |
 | 5 | Show the error and stop. It means there's no saved brief, or the head moved since it, so "go deeper" needs a fresh brief first. |
+
+**This session's lock.** If `prepare.sh` or `lock.sh take` prints a `hint=`, a follow-up or an older version of the skill may still be using the worktree. Only after confirming that run has stopped, release its lock with the original run ID. If the ID is unavailable, use `"S/lock.sh" release <folder>` in the same session. Retry the blocked command. If you can't confirm the run stopped, leave the lock in place and stop.
 
 **`--unlock`.** Never pass `--unlock` to `prepare.sh` on the first try. Only after exit 4, and only when the user gave `--unlock`, warn them that the other run may still be working and simultaneous runs can mix commits. Ask the user whether to take the lock. On yes, retry with `--unlock` and use the new run ID. If you can't ask, stop.
 
@@ -134,7 +137,7 @@ When the brief shows that an existing memory entry is wrong on the target branch
 
 ## 8. Offer follow-ups
 
-Run one follow-up at a time per PR/MR. If `take` reports a held lock, show the owner and stop.
+Run one follow-up at a time per PR/MR. If `take` reports a held lock, show the owner. Follow step 2 for a `hint=` about this session's lock. Otherwise stop.
 
 End with a short list:
 
@@ -153,7 +156,7 @@ Each PR/MR has one folder, `pr-brief/<host>/<repo>/<number>/`, under the data fo
 - `mr.env`, `last-used`: what cleanup reads.
 - `artifact-url`: the published page, when there is one.
 
-At the start of every run, cleanup removes unlocked folders untouched for 7 days, in any repo. It also removes unlocked folders of this clone's repos whose PR/MR is no longer open. Locks without a stable process ID expire after 7 days without a recorded step. A live process keeps its lock regardless of age. Never edit these folders by hand. The scripts' `-h` output documents each one, and `references/model/` holds the TLA+ model of the lock and the save, with the rules it checks.
+At the start of every run, cleanup removes unlocked folders untouched for 7 days, in any repo. It also removes unlocked folders of this clone's repos whose PR/MR is no longer open. A visible live process keeps its lock regardless of age. If there's no stable process ID or a sandbox hides the owner, the lock expires after 7 days without a recorded step. Never edit these folders by hand. The scripts' `-h` output documents each one, and `references/model/` holds the TLA+ model of the lock and the save, with the rules it checks.
 
 ## Reply
 

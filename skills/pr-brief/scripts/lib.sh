@@ -30,7 +30,7 @@ owner_pid() {
 	done
 }
 
-proc_start() { ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' '_' | sed 's/^_//; s/_$//'; }
+proc_start() { LC_ALL=C TZ=UTC ps -o lstart= -p "$1" 2>/dev/null | tr -s ' ' '_' | sed 's/^_//; s/_$//'; }
 
 run_id=""
 new_run() {
@@ -43,10 +43,14 @@ use_run() {
 	[ -n "$run_id" ] || die "--run needs a run ID"
 }
 
+end_args() {
+	[ $# -eq 0 ] || die "unexpected argument: $1 (put --run ID first, see -h)"
+}
+
 owner_record() {
 	local pid=$1 start=""
 	[ -z "$pid" ] || start=$(proc_start "$pid")
-	printf 'pid=%s;start=%s;since=%s;session=%s;run=%s;kind=%s;step=%s' \
+	printf 'pid=%s;start_utc=%s;since=%s;session=%s;run=%s;kind=%s;step=%s' \
 		"$pid" "$start" "$(now_utc)" "${CLAUDE_CODE_SESSION_ID:-}" "$run_id" "$3" "$2"
 }
 
@@ -55,24 +59,32 @@ lock_field() { printf '%s' "$1" | tr ';' '\n' | sed -n "s/^$2=//p" | head -1; }
 
 lock_record() { readlink "$1/lock" 2>/dev/null; }
 
+lock_recent() {
+	local updated
+	# A step renews the lock without losing the start time in the owner message.
+	updated=$(lock_field "$1" updated)
+	[ -n "$updated" ] || updated=$(lock_field "$1" since)
+	[ "$(ts older-than "$updated" "$idle_minutes")" != yes ]
+}
+
 owner_alive() {
-	local pid start current updated
+	local pid start current
 	pid=$(lock_field "$1" pid)
 	if [ -z "$pid" ]; then
-		[ -n "$(lock_field "$1" run)" ] || return 1
-		# A step renews the lock without losing the start time in the owner message.
-		updated=$(lock_field "$1" updated)
-		[ -n "$updated" ] || updated=$(lock_field "$1" since)
-		[ "$(ts older-than "$updated" "$idle_minutes")" != yes ]
+		[ -n "$(lock_field "$1" run)" ] && lock_recent "$1"
 		return
 	fi
-	start=$(lock_field "$1" start)
 	if ! kill -0 "$pid" 2>/dev/null; then
 		# A later shell may see fewer processes than the one that took the lock.
-		if [ -n "${CLAUDE_PID:-}" ] && ! kill -0 "$CLAUDE_PID" 2>/dev/null; then return 0; fi
-		[ "$(ts process-ended "$pid")" != yes ]
+		if [ -n "${CLAUDE_PID:-}" ] && ! kill -0 "$CLAUDE_PID" 2>/dev/null; then
+			lock_recent "$1"
+		else
+			[ "$(ts process-ended "$pid")" != yes ]
+		fi
 		return
 	fi
+	# Older records used local time and locale, so a mismatch can't prove PID reuse.
+	start=$(lock_field "$1" start_utc)
 	[ -n "$start" ] || return 0
 	current=$(proc_start "$pid")
 	# A host without process metadata cannot establish PID reuse.
@@ -112,6 +124,20 @@ lock_describe() {
 	pid=$(lock_field "$1" pid)
 	since=$(lock_field "$1" since)
 	printf '%ssince %s, last step: %s' "${pid:+pid $pid, }" "${since:-unknown}" "$(lock_field "$1" step)"
+}
+
+# A blocked take can be an active follow-up, even within this session.
+lock_conflict() {
+	local f=$1 rec
+	rec=$(lock_record "$f") && owner_alive "$rec" || die "could not take the lock on $f"
+	echo "lock=held"
+	echo "owner=$(lock_describe "$rec")"
+	if same_process "$rec"; then
+		printf 'hint=Only after confirming the run in this session has stopped, run %q release %q\n' "$here/lock.sh" "$f"
+	elif [ -n "${2:-}" ]; then
+		die "$2 is locked by another run" 4
+	fi
+	exit 4
 }
 
 # lock_take <folder> <step> [force] [kind]: 0 taken, 4 held by another run.
@@ -155,7 +181,7 @@ lock_set_step() {
 # lock_release <folder>: 0 released or already free, 4 held by someone else.
 lock_release() {
 	case $(lock_state "$1") in
-	mine) rm -f "$1/lock" ;;
+	mine) rm -f "$1/lock" || return 1 ;;
 	held) return 4 ;;
 	esac
 	return 0

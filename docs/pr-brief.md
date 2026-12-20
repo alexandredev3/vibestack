@@ -75,9 +75,9 @@ You can brief different PRs at the same time. Each PR has its own lock. A second
 
 When Claude Code's process is visible, you can restart an interrupted brief in the same session. [`/clear` changes the session ID](https://code.claude.com/docs/en/env-vars#:~:text=CLAUDE_CODE_SESSION_ID), so the new session can still see “locked by another run” while the original process is alive. Once that process exits, the next run can reclaim its lock.
 
-If the host has no stable process ID or a sandbox hides it when the run starts, the run ID keeps the lock across shell calls. It expires after 7 days without a recorded step.
+The run ID keeps the lock across shell calls. When the host has no stable process ID or a sandbox hides the owner, the lock expires after 7 days without a recorded step. This also applies if the sandbox starts hiding the process partway through a run.
 
-Finish a `teach` or `blast-radius` follow-up before starting another run on the same PR, even in the same session. Use `--unlock` only after confirming the previous run has stopped. A forced takeover during a write can let the previous run overwrite the new lock or report.
+Finish a `teach` or `blast-radius` follow-up before starting another run on the same PR, even in the same session. If this session still holds the lock after an interruption or upgrade, the skill shows how to release it. Confirm the previous run has stopped before releasing its lock or using `--unlock`. A forced takeover during a write can let the previous run overwrite the new lock or report.
 
 ## When it stops
 

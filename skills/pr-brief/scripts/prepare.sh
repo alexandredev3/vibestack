@@ -7,8 +7,9 @@
 #
 # Usage: prepare.sh [--data DIR] [--fresh] [--area AREA] [--unlock] [<number>|<url>]
 #   --data    the plugin data folder; MR folders live under
-#             DIR/pr-brief/<host>/<repo>/<number>/. Defaults to CLAUDE_PLUGIN_DATA
-#             or vibestack under XDG_DATA_HOME (default ~/.local/share).
+#             DIR/pr-brief/<host>/<repo>/<number>/. Required in Claude Code
+#             unless CLAUDE_PLUGIN_DATA is set. Other hosts default to
+#             vibestack under XDG_DATA_HOME (default ~/.local/share).
 #   --fresh   run a full brief even when the head and base didn't move
 #   --area    get the saved brief ready for "go deeper" on AREA
 #   --unlock  take the lock from a live session; ask the user first
@@ -32,8 +33,9 @@
 # Exit codes: 0 ready, and this session holds the lock; 1 bad input or a
 # failed command; 2 gh/glab missing or not logged in (prints login=...);
 # 3 the PR/MR can't be resolved (no matching remote, not found, or the
-# current branch has none); 4 another live session holds the lock (prints
-# owner=...); 5 --area can't run (no saved brief, or the head moved).
+# current branch has none); 4 another run holds the lock (prints owner=...
+# and a hint if in this session); 5 --area can't run (no saved brief, or
+# the head moved).
 set -u
 
 case "${1:-}" in
@@ -56,6 +58,9 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$data" ] || data=${CLAUDE_PLUGIN_DATA:-}
 if [ -z "$data" ]; then
+	if [ "${CLAUDECODE:-}" = 1 ] || [ -n "${CLAUDE_PID:-}${CLAUDE_CODE_SESSION_ID:-}${CLAUDE_PLUGIN_ROOT:-}" ]; then
+		die "in Claude Code, pass the expanded CLAUDE_PLUGIN_DATA path with --data"
+	fi
 	case "${XDG_DATA_HOME:-}" in
 	/*) data="$XDG_DATA_HOME/vibestack" ;;
 	*) data="${HOME:?missing home directory}/.local/share/vibestack" ;;
@@ -173,10 +178,7 @@ mkdir -p "$folder" || die "cannot create $folder"
 step=brief
 [ -n "$area" ] && step=deeper
 new_run
-if ! lock_take "$folder" "$step" "$unlock" brief; then
-	echo "owner=$(lock_describe "$(lock_record "$folder")")"
-	die "$kind $number is locked by another run" 4
-fi
+lock_take "$folder" "$step" "$unlock" brief || lock_conflict "$folder" "$kind $number"
 locked=1
 
 # ---------- cleanup pass ----------
@@ -196,6 +198,16 @@ open_numbers() { # open_numbers <platform> <host> <repo>: open PR/MR numbers, or
 	cat "$f.list"
 }
 
+mr_closed() { # mr_closed <mr.env>
+	local c_platform="" c_host="" c_repo="" c_number="" list
+	read_kv "$1" c_ || return 1
+	# A partial write must not identify this folder as some other MR.
+	[ "$1" = "$root/$c_host/$c_repo/$c_number/mr.env" ] || return 1
+	printf '%s\n' "$this_keys" | grep -qxF "$c_host/$c_repo" || return 1
+	list=$(open_numbers "$c_platform" "$c_host" "$c_repo") || return 1
+	! printf '%s\n' "$list" | grep -qxF -- "$c_number"
+}
+
 remove_mr_folder() { # remove_mr_folder <folder>
 	local g=$1 wc="" d
 	if [ -e "$g/worktree" ]; then
@@ -212,18 +224,9 @@ removed=""
 while IFS= read -r envf; do
 	g=$(dirname "$envf")
 	[ "$g" != "$folder" ] || continue
-	read_kv "$envf" c_
-	stale=0
 	stamp="$g/last-used"
 	[ -e "$stamp" ] || stamp=$envf
-	if [ -n "$(find "$stamp" -mmin "+$idle_minutes" 2>/dev/null)" ]; then
-		stale=1
-	elif printf '%s\n' "$this_keys" | grep -qxF "${c_host:-}/${c_repo:-}"; then
-		if list=$(open_numbers "${c_platform:-}" "${c_host:-}" "${c_repo:-}"); then
-			printf '%s\n' "$list" | grep -qxF "${c_number:-}" || stale=1
-		fi
-	fi
-	[ $stale = 1 ] || continue
+	[ -n "$(find "$stamp" -mmin "+$idle_minutes" 2>/dev/null)" ] || mr_closed "$envf" || continue
 	# Cleanup lasts only as long as this script. Recover its locks if interrupted.
 	PR_BRIEF_OWNER_PID=$$ lock_take "$g" cleanup 0 cleanup || continue
 	remove_mr_folder "$g"
