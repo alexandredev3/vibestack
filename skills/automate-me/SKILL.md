@@ -1,6 +1,6 @@
 ---
 name: automate-me
-description: "Use for \"automate me\", \"create/update/refresh my -mode skill\", \"turn/capture my preferences or working style into a skill\", or wanting agents to follow how the user works. Drafts or revises a personal -mode skill via skill-creator + humanizer, optionally pulling fresh evidence from recent transcripts."
+description: "Use for \"automate me\", \"create/update/refresh my -mode skill\", \"turn/capture my preferences or working style into a skill\", or wanting agents to follow how the user works. Drafts or revises a personal -mode skill, optionally pulling fresh evidence from recent transcripts."
 disable-model-invocation: true
 ---
 
@@ -8,29 +8,27 @@ disable-model-invocation: true
 
 A guided flow for turning the user's working conventions into a skill agents will follow. The output is one `-mode` skill tailored to them (e.g. `jay-mode`, `priya-mode`).
 
-Other vibestack skills named here, in bold or as `/vibestack:<name>`, live at `${CLAUDE_SKILL_DIR}/../<name>/SKILL.md`. A principle skill's folder adds the `principle-` prefix. Read and follow that file when a step names one, since the Skill tool can't load them.
-
-This skill orchestrates three others: an inline mining pass (see step 1), Anthropic's `skill-creator` (authoring), and the **humanizer** skill (prose discipline). It sequences them. It doesn't replace them.
+Read sibling skills at `../<name>/SKILL.md` relative to this file. For principles, prefix the folder name with `principle-`.
 
 ## Flow
 
 ### 0. Check for an existing skill
 
-Look recursively for `.claude/skills/**/*-mode/SKILL.md` and `~/.claude/skills/*-mode/SKILL.md` matching the user's handle. Mode skills can live in a personal category directory (`.claude/skills/<handle>/`), not only at the top level. If one exists, confirm intent with `AskUserQuestion` (unless they already said "update my skill" or similar):
+Look for `<handle>-mode/SKILL.md` under the host's project and personal skill folders, including any existing category for the user. Claude Code defaults to `.claude/skills/` and `~/.claude/skills/`, Codex to `.agents/skills/` and `~/.agents/skills/`. If one exists, confirm intent unless the user already specified it.
 
 - Update the existing skill (default for repeat runs)
 - Start fresh (rare, ask why before doing it)
 
 Update mode changes the rest of the flow:
-- Step 1 mines only history since the skill was last edited (`git log -1 --format=%cI <path>`).
+- Step 1 mines only history since the skill was last edited. For a tracked skill use `git log -1 --format=%cI -- <path>`, otherwise use the file's modification time.
 - Step 2 asks what's changed or missing, not what to capture from zero.
 - Step 4 edits the existing file in place. Preserve sections the user hasn't contradicted. Revise ones with new evidence. Add new sections only for genuinely new rules.
 
 ### 1. Mine their history
 
-Locate the active workspace's transcripts before fanning out. They are the `<session-id>.jsonl` files directly in `~/.claude/projects/<slug>/`, where `<slug>` is the working directory's absolute path with each non-alphanumeric character turned into `-`. Use only that path. Don't glob across `~/.claude/projects/*/`. That crosses workspace boundaries and reads private chats from unrelated projects.
+Follow [session evidence](../playbook/references/history.md) for the active workspace. If history is unavailable, say so and go to step 2.
 
-Survey recent agent conversations within that scope for recurring patterns. Run multiple parallel subagents across slices of history (e.g. last 2-4 weeks, split into 3 slices so each has enough material). Pick each subagent's reasoning level for the job, per the Subagents section of the **playbook** skill. Each slice mining subagent reads transcripts from the workspace-scoped path the parent provides, looks for the signals below, and returns a short structured list of patterns it saw with evidence pointers. Default signals worth hunting:
+Survey recent conversations for recurring patterns. Split the last 2–4 weeks into slices. When [delegation](../playbook/references/delegation.md) is available, give each worker only the identified sessions in its slice. Otherwise review the slices yourself. Keep a short list of patterns and evidence pointers for each slice.
 
 - Response preferences (length, tone, format, "dumb it down" corrections)
 - Delegation habits (subagents, models, specialized workflows, parallelism)
@@ -43,9 +41,7 @@ Cross-check across slices before elevating a signal. Patterns seen in 2+ slices 
 
 ### 2. Ask the user directly
 
-Mining misses intent that hasn't come up yet. Use the `AskUserQuestion` tool (structured multi-choice) rather than asking the user to type from scratch. In a headless `-p` run it is absent, so ask in plain text.
-
-Shape: one or two questions with up to 4 options each, `multiSelect: true` for category questions. Start broad ("Which areas matter most?"), then follow up on selected areas with specific options. After the structured rounds, one free-form chat question catches anything the options missed.
+Mining misses intent that hasn't come up yet. Use structured questions if available or ask in plain text. Ask one or two at a time with up to four options each. Allow multiple selections for categories. Start broad ("Which areas matter most?"), then follow up on selected areas with specific options. After the structured rounds, one free-form chat question catches anything the options missed.
 
 Don't dump 20 questions.
 
@@ -66,23 +62,22 @@ The **playbook** skill shows the shape. Read it for granularity. Don't copy its 
 
 ### 4. Draft the skill
 
-Use Anthropic's `skill-creator` skill to author the skill. If it isn't installed, ask the user to run `/plugin install skill-creator@claude-plugins-official`. Placement:
+Use the host's `skill-creator` if installed. Otherwise draft a `SKILL.md` with YAML frontmatter and a Markdown body.
 
-- Path: preserve an existing mode skill's category. For a new mode, use `.claude/skills/<handle>/<handle>-mode/SKILL.md` when the repo has an established personal category for that handle. Otherwise default to `.claude/skills/<handle>-mode/SKILL.md` in the project (or `~/.claude/skills/<handle>-mode/` if the user prefers a personal skill).
+- Preserve an existing skill's location. For a new mode, write `<handle>-mode/SKILL.md` in the project skill folder from step 0, or the personal one on request. Set the frontmatter `name` to `<handle>-mode`.
 - Handle: the user's first name or chosen identifier.
-- Frontmatter `description`: trigger on their name + `/<handle>-mode` + "work in their style", not on generic keywords like "write code" or "review PR".
-- Frontmatter formatting: follow `skill-creator`'s YAML rules. Keep `description` as one YAML scalar. Quote it or use `description: >-` with indented continuation lines when punctuation or wrapping requires it.
-- Frontmatter `disable-model-invocation: true` by default. Opt out only if the user explicitly wants their mode to apply on every turn.
+- Describe the user's name, `<handle>-mode` and requests to work in their style. Keep `description` as one YAML scalar. Quote it or use `description: >-` with indented continuation lines when needed.
+- Default to explicit invocation unless the user requests automatic use. In Claude Code set `disable-model-invocation: true` in frontmatter. In Codex set `policy.allow_implicit_invocation` to `false` in the skill's `agents/openai.yaml`. If the host has no such control, tell the user.
 
 ### 5. Iterate on prose
 
-Apply the **humanizer** skill and `skill-creator`'s writing guidelines to every line.
+Apply the **humanizer** skill and any available `skill-creator` writing guidelines to every line.
 
 Show the draft to the user and take feedback. Expect multiple iterations. Cut ruthlessly. A mode skill is not a manual.
 
 ### 6. Land it
 
-Work in a worktree off main. Commit and open a PR. Don't push to main directly.
+For a project skill, work in a worktree off the default branch, commit and open a PR. Keep personal skills local.
 
 ## Guardrails
 
