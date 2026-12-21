@@ -5,10 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { PINNED_FLAGS } from "../run.ts";
+import { tlaCli, TLC_VERSION_FLAG } from "../tla.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const jar = process.env.TLA2TOOLS;
-export const skip = !jar && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+// Test the reports against direct CLI runs. Only the reference side uses Java.
+export const jar = process.env.TLA2TOOLS && path.resolve(process.env.TLA2TOOLS);
+export const [checker, ...prefix] = jar
+  ? [process.env.JAVA || "java", "-cp", jar]
+  : [process.execPath, await tlaCli(), TLC_VERSION_FLAG];
 
 const RULES = /^(INVARIANTS?|PROPERTY|PROPERTIES|CHECK_DEADLOCK)$/;
 
@@ -37,11 +41,10 @@ function tlc(dir: string, module: string, cfg: string) {
   const tmp = path.join(dir, `${run}-tmp`);
   fs.mkdirSync(tmp);
   const r = spawnSync(
-    process.env.JAVA ?? "java",
+    checker,
     [
+      ...prefix,
       `-Djava.io.tmpdir=${tmp}`,
-      "-cp",
-      jar ?? "",
       "tlc2.TLC",
       ...PINNED_FLAGS,
       "-config",
@@ -52,6 +55,7 @@ function tlc(dir: string, module: string, cfg: string) {
     ],
     { cwd: dir, encoding: "utf8" },
   );
+  if (r.error) throw r.error;
   const out = r.stdout + r.stderr;
   const temporal = properties(cfg);
   const broke =

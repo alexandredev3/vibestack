@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import fc from "fast-check";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to compare with Java TLC";
 
 const PROTOTYPE_KEYS = ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"];
 const NAMES = [
@@ -287,7 +287,7 @@ const plainTlc = (dir: string, c: Case, name: string, lines: string[]) => {
     [
       `-Djava.io.tmpdir=${path.join(dir, `tmp-${name}`)}`,
       "-cp",
-      String(process.env.TLA2TOOLS),
+      path.resolve(process.env.TLA2TOOLS!),
       "tlc2.TLC",
       "-tool",
       "-workers",
@@ -396,7 +396,7 @@ async function answer(c: Case) {
 }
 
 test(
-  "the compiler answers each rule as plain TLC does for generated models",
+  "the TypeScript checker agrees with Java TLC on generated models",
   { skip },
   async () => {
     await fc.assert(
@@ -559,7 +559,7 @@ for (const [what, c, says] of [
     ["## Rules that hold\nOk\n"],
   ],
 ] satisfies [string, Case, string[]][])
-  test(`${what}, as plain TLC answers`, { skip }, async () => {
+  test(`${what}, as Java TLC answers`, { skip }, async () => {
     const report = await answer(c);
     for (const said of says) assert.ok(report.includes(said), `${said}\nis not in\n${report}`);
   });

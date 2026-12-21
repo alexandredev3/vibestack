@@ -11,7 +11,6 @@ import { readMessages } from "../frontends/messages.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
 const read = (file: string) => fs.readFileSync(file, "utf8");
 const maybe = (file: string) => (fs.existsSync(file) ? read(file) : "");
 const plain = (text: string) => [...plainText(readMessages(text))].join("");
@@ -27,13 +26,14 @@ const steady = (text: string) =>
 
 test(
   "each corpus spec's TLC output reads as plain TLC prints it at -workers 1",
-  { skip, concurrency: 4 },
+  { concurrency: 4 },
   async (t) => {
     await Promise.all(
       fs.readdirSync(corpus).map((name) =>
-        t.test(name, async () => {
+        t.test(name, async (t) => {
           const dir = path.join(corpus, name);
           const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-plain-"));
+          t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
           const [tool, twin, out] = ["tool", "plain", "out"].map((f) => path.join(tmp, f));
           fs.mkdirSync(tool);
           fs.mkdirSync(twin);
@@ -50,8 +50,7 @@ test(
             {
               env: {
                 ...process.env,
-                JAVA: path.join(here, "java.ts"),
-                STATECHART_JAVA: process.env.JAVA ?? "java",
+                STATECHART_TLA: path.join(here, "checker.ts"),
                 STATECHART_RECORD: tool,
                 STATECHART_PLAIN: twin,
               },

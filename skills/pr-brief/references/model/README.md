@@ -38,7 +38,7 @@ The fixes are the per-MR lock (`scripts/lib.sh`, `scripts/lock.sh`) and the one-
 
 ## Check it again
 
-TLC needs Java and `tla2tools.jar` v1.7.4. The statechart skill installs both with `mise`, or reads `TLA2TOOLS` and `JAVA`:
+Use Node 22.18 to 22.x or Node 23.6 or later. The [statechart skill](../../../statechart/SKILL.md) runs TLA-ts in TLC 1.7.4 compatibility mode. The first run uses npm and may need the network. Run these commands from this folder.
 
 ```sh
 statechart=../../../statechart/scripts/statechart

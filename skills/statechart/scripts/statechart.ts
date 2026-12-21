@@ -87,21 +87,10 @@ try {
   let exitCode: number;
   try {
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-"));
-    const runtime = process.versions.deno
-      ? [
-          "run",
-          "--quiet",
-          "--no-prompt",
-          "--allow-read",
-          "--allow-write",
-          "--allow-run",
-          "--allow-env",
-        ]
-      : process.execArgv;
     const worker = spawn(
       process.execPath,
       [
-        ...runtime,
+        ...process.execArgv,
         path.join(import.meta.dirname, "worker.ts"),
         stage,
         specFile,
@@ -116,7 +105,13 @@ try {
     );
     janitor = spawn(
       process.execPath,
-      [...runtime, path.join(import.meta.dirname, "janitor.ts"), String(worker.pid), stage, tmp],
+      [
+        ...process.execArgv,
+        path.join(import.meta.dirname, "janitor.ts"),
+        String(worker.pid),
+        stage,
+        tmp,
+      ],
       { detached: true, stdio: ["pipe", "ignore", "ignore"] },
     );
     const toJanitor = janitor.stdin;

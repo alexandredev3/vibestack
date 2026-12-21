@@ -10,7 +10,7 @@ import { readConfig } from "../frontends/config.ts";
 import { type Checks, readChecks } from "../frontends/spec.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to compare with Java TLC";
 const SEED = 1;
 const CONFIGS = 4000;
 const KEYWORDS =
@@ -227,7 +227,7 @@ test(
       }
       cases.push({ i, text, mutated, skill, file, written });
     }
-    const tlc = readInTlc(files, String(process.env.TLA2TOOLS));
+    const tlc = readInTlc(files, path.resolve(process.env.TLA2TOOLS!));
     for (const { i, text, mutated, skill, file, written } of cases) {
       const want = tlc.get(file);
       assert.ok(want, `TLC printed nothing for config ${i}`);

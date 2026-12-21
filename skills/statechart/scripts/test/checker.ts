@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
+import { tlaCli, TLC_VERSION_FLAG } from "../tla.ts";
 
 const args = process.argv.slice(2);
 const config = args.includes("-config") ? args[args.indexOf("-config") + 1] : undefined;
@@ -19,24 +20,30 @@ if (log && config) fs.appendFileSync(log, `## ${name}\n${fs.readFileSync(config,
 
 const TAG = /"chart-[0-9a-f]{32}"/g;
 
-const java = (folder: string, args: string[]) => {
-  const r = spawnSync(process.env.STATECHART_JAVA ?? "java", args, {
-    encoding: "utf8",
-    maxBuffer: 1 << 30,
-  });
-  fs.writeFileSync(path.join(folder, `${name}.out`), (r.stdout + r.stderr).replace(TAG, '"chart"'));
-  if (r.status) fs.writeFileSync(path.join(folder, `${name}.exit`), `${r.status}\n`);
-  return r;
-};
-
 if (record) {
+  // Only an explicit fixture refresh records Java TLC as the reference.
+  const jar = process.env.STATECHART_REFERENCE_JAR;
+  const command = jar ? process.env.JAVA ?? "java" : process.execPath;
+  const prefix = jar ? ["-cp", jar] : [await tlaCli()];
+  const run = (folder: string, args: string[]) => {
+    const flags = jar ? args.filter((arg) => arg !== TLC_VERSION_FLAG) : args;
+    const r = spawnSync(command, [...prefix, ...flags], {
+      encoding: "utf8",
+      maxBuffer: 1 << 30,
+    });
+    if (r.error) throw r.error;
+    fs.writeFileSync(path.join(folder, `${name}.out`), (r.stdout + r.stderr).replace(TAG, '"chart"'));
+    if (r.status) fs.writeFileSync(path.join(folder, `${name}.exit`), `${r.status}\n`);
+    return r;
+  };
+
   let tool = plain ? args.map((a, i) => (args[i - 1] === "-workers" ? "1" : a)) : args;
   const wantsPlainText = tool.includes("tlc2.TLC") && !tool.includes("-tool");
   if (wantsPlainText) tool = tool.flatMap((a) => (a === "tlc2.TLC" ? [a, "-tool"] : [a]));
-  const r = java(record, tool);
+  const r = run(record, tool);
   if (dump && fs.existsSync(dump)) fs.copyFileSync(dump, path.join(record, "graph.dot"));
   if (plain && tool.includes("-tool"))
-    java(
+    run(
       plain,
       tool
         .filter((a) => a !== "-tool")

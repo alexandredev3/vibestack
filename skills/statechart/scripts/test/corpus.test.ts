@@ -3,22 +3,36 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { check, PINNED_FLAGS } from "../run.ts";
+import { checker, jar, prefix } from "./tlc.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
 const read = (file: string) => fs.readFileSync(file, "utf8");
+const update = process.env.STATECHART_UPDATE === "1";
+if (update && !jar)
+  throw new Error("Set TLA2TOOLS to the Java TLC jar before refreshing the reference fixtures.");
+
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-"));
+after(() => fs.rmSync(scratch, { recursive: true, force: true }));
+const tempDir = () => fs.mkdtempSync(path.join(scratch, "case-"));
+
+const record = (dir: string, referenceJar?: string) => ({
+  ...process.env,
+  STATECHART_TLA: path.join(here, "checker.ts"),
+  STATECHART_RECORD: dir,
+  STATECHART_REFERENCE_JAR: referenceJar,
+});
 
 for (const name of fs.readdirSync(corpus)) {
-  test(`${name} gives the committed chart and report when TLC runs`, { skip }, () => {
+  test(`${name} gives the committed chart and report when TLC runs`, () => {
     const dir = path.join(corpus, name);
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-"));
+    const tmp = tempDir();
     const tlc = path.join(tmp, "tlc");
     const out = path.join(tmp, "out");
-    fs.mkdirSync(tlc);
+    if (update) fs.mkdirSync(tlc);
     const view = path.join(dir, "view.mjs");
     const r = spawnSync(
       process.execPath,
@@ -29,35 +43,33 @@ for (const name of fs.readdirSync(corpus)) {
         "--out",
         out,
       ],
-      {
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          JAVA: path.join(here, "java.ts"),
-          STATECHART_JAVA: process.env.JAVA ?? "java",
-          STATECHART_RECORD: tlc,
-        },
-      },
+      { encoding: "utf8", env: update ? record(tlc, jar) : process.env },
     );
+    if (r.error) throw r.error;
     assert.equal(r.stderr, "");
-    if (process.env.STATECHART_UPDATE) {
-      for (const f of fs.readdirSync(dir))
-        if (/\.(out|exit|dot|mmd|md)$/.test(f)) fs.rmSync(path.join(dir, f));
-      for (const f of fs.readdirSync(tlc)) fs.copyFileSync(path.join(tlc, f), path.join(dir, f));
-      for (const f of ["chart.mmd", "report.md"])
-        fs.copyFileSync(path.join(out, f), path.join(dir, f));
-    }
-    const report = read(path.join(out, "report.md"));
-    const first = path.join(dir, "verdict-1.exit");
+    const first = path.join(update ? tlc : dir, "verdict-1.exit");
     const plain = fs.existsSync(first) ? Number(read(first)) : 0;
     assert.equal(r.status, plain === 0 ? 0 : [11, 12, 13].includes(plain) ? 1 : 2);
+    const report = read(path.join(out, "report.md"));
+    const chart = read(path.join(out, "chart.mmd"));
+    if (update) {
+      const files = new Set(fs.readdirSync(tlc));
+      for (const f of ["sany.out", "verdict-1.out", "ChartRun.out", "graph.dot"])
+        assert.ok(files.has(f), `Java TLC did not produce ${f}`);
+      for (const f of files) fs.copyFileSync(path.join(tlc, f), path.join(dir, f));
+      for (const f of ["chart.mmd", "report.md"])
+        fs.copyFileSync(path.join(out, f), path.join(dir, f));
+      for (const f of fs.readdirSync(dir))
+        if (/^(?:verdict-\d+|ChartRun|sany)\.(out|exit)$/.test(f) && !files.has(f))
+          fs.rmSync(path.join(dir, f));
+    }
     assert.equal(report, read(path.join(dir, "report.md")));
-    assert.equal(read(path.join(out, "chart.mmd")), read(path.join(dir, "chart.mmd")));
+    assert.equal(chart, read(path.join(dir, "chart.mmd")));
   });
 }
 
-test("a spec in a folder whose name is not ASCII checks under the POSIX locale", { skip }, () => {
-  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), "spec-é");
+test("a spec in a folder whose name is not ASCII checks under the POSIX locale", () => {
+  const dir = path.join(tempDir(), "spec-é");
   fs.cpSync(path.join(corpus, "Login"), dir, { recursive: true });
   const out = path.join(dir, "out");
   const r = spawnSync(
@@ -77,8 +89,8 @@ test("a spec in a folder whose name is not ASCII checks under the POSIX locale",
   assert.equal(read(path.join(out, "chart.mmd")), read(path.join(corpus, "Login", "chart.mmd")));
 });
 
-test("an invariant named NoDeadlock and a deadlock break as two rules", { skip }, () => {
-  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), "out");
+test("an invariant named NoDeadlock and a deadlock break as two rules", () => {
+  const out = path.join(tempDir(), "out");
   const r = spawnSync(
     process.execPath,
     [
@@ -103,7 +115,7 @@ test("an invariant named NoDeadlock and a deadlock break as two rules", { skip }
 });
 
 const writeSpec = (name: string, tla: string[], cfg: string) => {
-  const base = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-")), name);
+  const base = path.join(tempDir(), name);
   fs.writeFileSync(`${base}.tla`, `${tla.join("\n")}\n`);
   fs.writeFileSync(`${base}.cfg`, cfg);
   return base;
@@ -119,18 +131,11 @@ const broken = () =>
 const plainTlc = (base: string) => {
   const name = path.basename(base);
   const r = spawnSync(
-    process.env.JAVA ?? "java",
-    [
-      "-cp",
-      String(process.env.TLA2TOOLS),
-      "tlc2.TLC",
-      ...PINNED_FLAGS,
-      "-config",
-      `${name}.cfg`,
-      `${name}.tla`,
-    ],
+    checker,
+    [...prefix, "tlc2.TLC", ...PINNED_FLAGS, "-config", `${name}.cfg`, `${name}.tla`],
     { cwd: path.dirname(base), encoding: "utf8" },
   );
+  if (r.error) throw r.error;
   return {
     exit: r.status === 0 ? 0 : [11, 12, 13].includes(r.status ?? -1) ? 1 : 2,
     rule: r.stdout.match(/^Error: Invariant (\w+) is violated\.$/m)?.[1],
@@ -196,7 +201,7 @@ for (const [input, name, tla] of [
     counter("Pre", ["Notes before the header: VARIABLES fake"], ["VARIABLE x"]),
   ],
 ] as const) {
-  test(`a spec with ${input} gives plain TLC's exit and path`, { skip }, () => {
+  test(`a spec with ${input} gives plain TLC's exit and path`, () => {
     const base = writeSpec(name, [...tla], "SPECIFICATION Spec\nINVARIANT Low\n");
     const tlc = plainTlc(base);
     assert.equal(tlc.rule, "Low");
@@ -222,7 +227,7 @@ for (const [input, name, tla] of [
   });
 }
 
-test("a property that breaks on a loop draws the loop and reports it", { skip }, () => {
+test("a property that breaks on a loop draws the loop and reports it", () => {
   const base = writeSpec(
     "Cycle",
     [
@@ -254,7 +259,6 @@ test("a property that breaks on a loop draws the loop and reports it", { skip },
 
 test(
   "a property's loop comes from the whole state graph when TLC explores for over 3 seconds",
-  { skip },
   () => {
     const base = writeSpec(
       "SlowLoop",
@@ -340,7 +344,6 @@ for (const [width, height, config, status, drawn, chart, header] of [
 ] as const)
   test(
     `TLC keeps the chart within its budget of 500 states on a ${width} by ${height} grid with ${config}`,
-    { skip },
     () => {
       const base = writeSpec(
         "Wide",
@@ -365,15 +368,7 @@ for (const [width, height, config, status, drawn, chart, header] of [
       const r = spawnSync(
         process.execPath,
         [path.join(here, "../statechart.ts"), `${base}.tla`, "--out", out],
-        {
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            JAVA: path.join(here, "java.ts"),
-            STATECHART_JAVA: process.env.JAVA ?? "java",
-            STATECHART_RECORD: tlc,
-          },
-        },
+        { encoding: "utf8", env: record(tlc) },
       );
       assert.equal(r.stderr, "");
       assert.equal(r.status, status);
@@ -409,7 +404,6 @@ for (const [what, tla, where] of [
 ] as const)
   test(
     `a spec with ${what} gets SANY's line and column, not a Java stack trace`,
-    { skip },
     async () => {
       const base = writeSpec("Broken", [...tla], "INIT Init\nNEXT Next\n");
       await assert.rejects(check(`${base}.tla`, `${base}.cfg`), (error: Error) => {
@@ -423,10 +417,9 @@ for (const [what, tla, where] of [
 
 test(
   "check() leaves no statechart- folder in the temp dir when it returns and when it throws",
-  { skip },
   async () => {
     const base = broken();
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-corpus-"));
+    const tmp = tempDir();
     const saved = process.env.TMPDIR;
     process.env.TMPDIR = tmp;
     try {

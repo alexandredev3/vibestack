@@ -20,13 +20,13 @@ function run(
   {
     args = [],
     view = path.join(dir, "view.mjs"),
-    java = path.join(here, "java.ts"),
+    checker = path.join(here, "checker.ts"),
     command = [process.execPath, path.join(here, "../statechart.ts")],
     env = {},
   }: {
     args?: string[];
     view?: string;
-    java?: string;
+    checker?: string;
     command?: string[];
     env?: NodeJS.ProcessEnv;
   } = {},
@@ -50,8 +50,7 @@ function run(
       encoding: "utf8",
       env: {
         ...process.env,
-        JAVA: java,
-        TLA2TOOLS: "tla2tools.jar",
+        STATECHART_TLA: checker,
         STATECHART_REPLAY: dir,
         STATECHART_LOG: log,
         ...env,
@@ -178,38 +177,38 @@ const unsetNode = () => {
   return bin;
 };
 
-const fakeBun = (version: string) => () => {
+const fakeRuntime = (name: string, version: string) => () => {
   const bin = launcherTools();
   fs.writeFileSync(
-    path.join(bin, "bun"),
-    `#!/bin/sh\n[ "$1" = --version ] && echo ${version} && exit\necho "$1"\n`,
+    path.join(bin, name),
+    `#!/bin/sh\n[ "$1" = --version ] && echo ${version} && exit\nexec ${JSON.stringify(process.execPath)} "$@"\n`,
     { mode: 0o755 },
   );
   return bin;
 };
 
-test("the launcher runs statechart.ts on Bun 1.1.5 when PATH has no Node", () => {
-  const r = run(path.join(corpus, "Login"), {
-    command: [launcher],
-    env: { PATH: fakeBun("1.1.5")() },
+for (const version of ["v22.18.0", "v23.6.0"]) {
+  test(`the launcher accepts Node ${version}`, () => {
+    const dir = path.join(corpus, "Login");
+    const r = run(dir, { command: [launcher], env: { PATH: fakeRuntime("node", version)() } });
+    assert.equal(r.stderr, "");
+    assert.equal(r.status, 0);
+    assert.equal(r.report, read(path.join(dir, "report.md")));
   });
-  assert.equal(r.stderr, "");
-  assert.equal(r.status, 0);
-  assert.equal(r.stdout, `${path.join(here, "../statechart.ts")}\n`);
-});
+}
 
 for (const [what, bin] of [
-  ["has none", launcherTools],
+  ["has no runtime", launcherTools],
   ["has only a node that fails --version", unsetNode],
-  ["has only Bun 1.1.4", fakeBun("1.1.4")],
+  ["has only Node 22.17", fakeRuntime("node", "v22.17.0")],
+  ["has only Node 23.5", fakeRuntime("node", "v23.5.0")],
+  ["has only Bun", fakeRuntime("bun", "1.3.14")],
+  ["has only Deno", fakeRuntime("deno", "deno 2.9.8")],
 ] satisfies [string, () => string][]) {
-  test(`the launcher stops with exit 127 and names only the runtimes when PATH ${what}`, () => {
+  test(`the launcher requests a supported Node version when PATH ${what}`, () => {
     const r = run(path.join(corpus, "Login"), { command: [launcher], env: { PATH: bin() } });
     assert.equal(r.status, 127);
-    assert.equal(
-      r.stderr,
-      "statechart needs Node 22.18 to 22.x, Node 23.6 or later, Bun 1.1.5 or later, or Deno 2.0 or later.\n",
-    );
+    assert.equal(r.stderr, "Install Node 22.18 to 22.x or Node 23.6 or later to run statechart.\n");
     assert.deepEqual(r.files, []);
   });
 }
@@ -251,9 +250,9 @@ function startCommand(
   dir: string,
   parent: string,
   {
-    java = path.join(here, "java.ts"),
+    checker = path.join(here, "checker.ts"),
     tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-")),
-  }: { java?: string; tmpdir?: string } = {},
+  }: { checker?: string; tmpdir?: string } = {},
 ) {
   const name = path.basename(dir);
   const view = path.join(dir, "view.mjs");
@@ -269,8 +268,7 @@ function startCommand(
     {
       env: {
         ...process.env,
-        JAVA: java,
-        TLA2TOOLS: "tla2tools.jar",
+        STATECHART_TLA: checker,
         STATECHART_REPLAY: dir,
         TMPDIR: tmpdir,
       },
@@ -281,13 +279,13 @@ function startCommand(
 
 async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(
   signal: NodeJS.Signals,
-  setup: (fakes: string) => T & { java?: string },
+  setup: (fakes: string) => T & { checker?: string },
 ) {
   const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
   const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
   const phase = setup(fakes);
-  const child = startCommand(phase.dir, parent, { java: phase.java, tmpdir });
+  const child = startCommand(phase.dir, parent, { checker: phase.checker, tmpdir });
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
   const closed = once(child, "close");
@@ -349,18 +347,18 @@ function gridCase(n: number) {
   return dir;
 }
 
-function sleepyJava(fakes: string) {
-  const java = path.join(fakes, "java.mjs");
-  const pidFile = path.join(fakes, "java.pid");
+function sleepyChecker(fakes: string) {
+  const checker = path.join(fakes, "checker.mjs");
+  const pidFile = path.join(fakes, "checker.pid");
   fs.writeFileSync(
-    java,
+    checker,
     `#!/usr/bin/env node\nimport fs from "node:fs";\n` +
       `process.on("SIGTERM", () => {});\n` +
       `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n` +
       `setTimeout(() => {}, 60_000);\n`,
     { mode: 0o755 },
   );
-  return { java, pidFile };
+  return { checker, pidFile };
 }
 
 test(
@@ -370,8 +368,8 @@ test(
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
     const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
-    const { java, pidFile } = sleepyJava(fakes);
-    const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
+    const { checker, pidFile } = sleepyChecker(fakes);
+    const child = startCommand(path.join(corpus, "DieHard"), parent, { checker, tmpdir });
     const exited = once(child, "exit");
     while (!fs.existsSync(pidFile)) await sleep(20);
     child.kill("SIGKILL");
@@ -422,8 +420,8 @@ test(
   async () => {
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
-    const { java, pidFile } = sleepyJava(fakes);
-    const child = startCommand(path.join(corpus, "DieHard"), parent, { java });
+    const { checker, pidFile } = sleepyChecker(fakes);
+    const child = startCommand(path.join(corpus, "DieHard"), parent, { checker });
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
     const closed = once(child, "close");
@@ -443,7 +441,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
     { timeout: 30_000 },
     async () => {
       const { pidFile } = await signalWhile(signal, (fakes) => {
-        const fake = sleepyJava(fakes);
+        const fake = sleepyChecker(fakes);
         return {
           dir: path.join(corpus, "DieHard"),
           ...fake,
@@ -457,8 +455,8 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
   test(
     `${signal} while the view draws the chart stops the command, and it writes nothing`,
     { timeout: 60_000 },
-    () =>
-      signalWhile(signal, (fakes) => {
+    async () => {
+      await signalWhile(signal, (fakes) => {
         const drawing = path.join(fakes, "drawing");
         const dir = copyCase("Login", (d) =>
           fs.writeFileSync(
@@ -474,14 +472,15 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
           ),
         );
         return { dir, reached: () => fs.existsSync(drawing) };
-      }),
+      });
+    },
   );
 
   test(
     `${signal} while the command writes its files stops it, and it writes nothing`,
     { timeout: 60_000 },
-    () =>
-      signalWhile(signal, () => ({
+    async () => {
+      await signalWhile(signal, () => ({
         dir: gridCase(150),
         reached: (parent) => {
           for (const f of fs.readdirSync(parent, { recursive: true, encoding: "utf8" }))
@@ -492,14 +491,15 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
               return true;
           return false;
         },
-      })),
+      }));
+    },
   );
 }
 
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
   test(`${signal} while the command reads TLC's last output stops the check and writes nothing`, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-late-"));
-    const java = path.join(tmp, "java.mjs");
+    const checker = path.join(tmp, "checker.mjs");
     const tmpdir = path.join(tmp, "tmpdir");
     fs.mkdirSync(tmpdir);
     const sendWhileRead = `const fs = require("node:fs");
@@ -511,7 +511,7 @@ fs.open(dot, "w", (error, fd) => {
   fs.closeSync(fd);
 });`;
     fs.writeFileSync(
-      java,
+      checker,
       `#!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
@@ -522,7 +522,7 @@ spawn(process.execPath, ["-e", ${JSON.stringify(sendWhileRead)}, dot, command, $
 `,
       { mode: 0o755 },
     );
-    const r = run(path.join(corpus, "Login"), { java, env: { TMPDIR: tmpdir } });
+    const r = run(path.join(corpus, "Login"), { checker, env: { TMPDIR: tmpdir } });
     assert.equal(r.stderr, `${signal} stopped the check, so the command wrote nothing.\n`);
     assert.equal(r.status, 128 + os.constants.signals[signal]);
     assert.deepEqual(fs.readdirSync(tmpdir), []);
@@ -706,8 +706,8 @@ test("a drawing run that TLC cannot finish stops the command with exit 2", () =>
   assert.match(r.stderr, /TLC could not check .*Login\.tla \(exit 150\)/);
 });
 
-test("a java that cannot start stops the command with exit 2 on a runtime that emits no close for it", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-no-java-"));
+test("a checker that cannot start stops the command with exit 2 on a runtime that emits no close for it", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-no-checker-"));
   const noClose = path.join(tmp, "no-close.mjs");
   fs.writeFileSync(
     noClose,
@@ -724,17 +724,17 @@ childProcess.spawn = (...args) => {
 syncBuiltinESMExports();
 `,
   );
-  const java = path.join(tmp, "java");
+  const checker = path.join(tmp, "checker");
   const spec = path.join(corpus, "Login", "Login.tla");
   const r = run(path.dirname(spec), {
-    java,
+    checker,
     command: [
       process.execPath,
       `--import=${pathToFileURL(noClose).href}`,
       path.join(here, "../statechart.ts"),
     ],
   });
-  assert.equal(r.stderr, `SANY could not read ${spec} (exit null):\nspawn ${java} ENOENT\n`);
+  assert.equal(r.stderr, `SANY could not read ${spec} (exit null):\nspawn ${checker} ENOENT\n`);
   assert.equal(r.status, 2);
   assert.equal(fs.existsSync(r.out), false);
 });
@@ -867,9 +867,10 @@ test("a view module that throws a plain object with a message prints the message
 });
 
 test("a view that ends the check while TLC runs stops TLC, and the command exits 2 and writes nothing", async () => {
-  const { java, pidFile } = sleepyJava(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-")));
+  const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
+  const { checker, pidFile } = sleepyChecker(fakes);
   const r = run(path.join(corpus, "Login"), {
-    java,
+    checker,
     view: writeView(
       'import fs from "node:fs";\n' +
         `setInterval(() => fs.existsSync(${JSON.stringify(pidFile)}) && process.exit(1), 20);\n` +
@@ -1185,15 +1186,15 @@ for (const [what, make, words] of [
 test("a file that appears in --out while TLC runs is kept, and the command stops with exit 2", () => {
   const out = newPath();
   const mine = path.join(out, "report.md");
-  const java = path.join(path.dirname(out), "java.sh");
+  const checker = path.join(path.dirname(out), "checker.sh");
   fs.writeFileSync(
-    java,
+    checker,
     `#!/bin/sh\nmkdir -p ${JSON.stringify(out)}\n` +
       `[ -e ${JSON.stringify(mine)} ] || echo mine > ${JSON.stringify(mine)}\n` +
-      `exec ${JSON.stringify(path.join(here, "java.ts"))} "$@"\n`,
+      `exec ${JSON.stringify(path.join(here, "checker.ts"))} "$@"\n`,
     { mode: 0o755 },
   );
-  const r = run(path.join(corpus, "Login"), { args: ["--out", out], java });
+  const r = run(path.join(corpus, "Login"), { args: ["--out", out], checker });
   assert.equal(r.status, 2);
   assert.ok(r.stderr.includes(mine), r.stderr);
   assert.equal(read(mine), "mine\n");
