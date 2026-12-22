@@ -1,6 +1,8 @@
 # PR brief
 
-The `pr-brief` skill briefs you on a teammate's PR before you review it. It covers what lands, why, what it touches, where it could break, and the tech debt it adds. The briefing shows up in chat and as an HTML page with diagrams. It doesn't review the code line by line, and it never posts anything to the platform.
+`/vibestack:pr-brief` (Claude Code) · `$vibestack:pr-brief` (Codex)
+
+Before you review a teammate's PR or MR, get a summary of what changes and why. The brief points you to the code worth reading first, explains what could break, and calls out new tech debt. You get the brief in chat and as an HTML page with diagrams. The agent leaves the line-by-line review to you and never posts to GitHub or GitLab.
 
 ## Requirements
 
@@ -48,7 +50,7 @@ When the head moved, it runs a full brief and adds a "Since last brief" block. T
 
 To go deeper on one area, say "go deeper on `<area>`" after a brief, or pass `--area <area>`. It needs a saved brief at the current head. If the head moved, brief again first.
 
-At the end, it offers to go deeper on the areas it skipped. It can also run `blast-radius` to prove a risk you pick, or `teach` to explain an area.
+At the end, it offers to go deeper on the areas it skipped. It can also run [`blast-radius`](blast-radius.md) to check a risk you pick, or [`teach`](teach.md) to explain an area.
 
 ## What it won't do
 
@@ -61,7 +63,7 @@ In Claude Code with auto-memory enabled, the skill saves up to two facts per run
 
 ## Models
 
-Two subagents analyze intent and impact on your chat model by default. Use `setup-vibestack` to choose a different model for `pr-brief lanes`. The `--model` and `--effort` flags override that choice for one run. If your agent can't delegate, it runs the two analyses in sequence and says so. An unsupported flag stops the brief before it takes the lock.
+Two subagents analyze intent and impact on your chat model by default. Use [`setup-vibestack`](setup-vibestack.md) to choose a different model for `pr-brief lanes`. The `--model` and `--effort` flags override that choice for one run. If your agent can't delegate, it runs the two analyses in sequence and says so. An unsupported flag stops the brief before it takes the lock.
 
 ## Storage and cleanup
 
@@ -88,3 +90,5 @@ Finish a `teach` or `blast-radius` follow-up before starting another run on the 
 | The current branch has no open PR/MR | Pass a number or URL. |
 | Locked by another run | See [Parallel sessions](#parallel-sessions). |
 | The head moved since the saved brief | Run a brief before going deeper. |
+
+[All skills](README.md) · [Skill instructions](../skills/pr-brief/SKILL.md)

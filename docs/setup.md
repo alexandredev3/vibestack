@@ -4,13 +4,13 @@
 
 | Task | Claude Code | Codex |
 |---|---|---|
-| Choose a workflow | `/vibestack:playbook-help` | `$vibestack:playbook-help` |
-| Run a task | `/vibestack:playbook` | `$vibestack:playbook` |
-| Split work | `/vibestack:swarm` | `$vibestack:swarm` |
+| [Choose a workflow](playbook-help.md) | `/vibestack:playbook-help` | `$vibestack:playbook-help` |
+| [Run a task](playbook.md) | `/vibestack:playbook` | `$vibestack:playbook` |
+| [Split work](swarm.md) | `/vibestack:swarm` | `$vibestack:swarm` |
 | [Brief a PR](pr-brief.md) | `/vibestack:pr-brief 42` | `$vibestack:pr-brief 42` |
-| Configure models | `/vibestack:setup-vibestack` | `$vibestack:setup-vibestack` |
+| [Configure models](setup-vibestack.md) | `/vibestack:setup-vibestack` | `$vibestack:setup-vibestack` |
 
-Only `grill-me`, `humanizer` and `setup-vibestack` allow automatic invocation in Claude Code and Codex. Call other skills explicitly. Playbooks read the steps they need directly from the installed package.
+Only [`grill-me`](grill-me.md), [`humanizer`](humanizer.md) and [`setup-vibestack`](setup-vibestack.md) allow automatic invocation in Claude Code and Codex. Call [other skills](README.md) explicitly. Playbooks read the steps they need directly from the installed package.
 
 ## What depends on the host
 
