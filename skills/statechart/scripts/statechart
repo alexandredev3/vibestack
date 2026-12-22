@@ -8,12 +8,21 @@ while [ -L "$self" ]; do
   esac
 done
 entry=$(dirname "$self")/statechart.ts
-node=$(node --version 2>/dev/null | sed -n '1s/^v\([0-9]*\)\.\([0-9]*\)\..*/\1 \2/p' | {
+found=$(node --version 2>/dev/null)
+node=$(echo "$found" | sed -n '1s/^v\([0-9]*\)\.\([0-9]*\)\..*/\1 \2/p' | {
   read -r major minor
   echo $((${major:-0} * 1000 + ${minor:-0}))
 })
 if [ "$node" -ge 23006 ] || { [ "$node" -ge 22018 ] && [ "$node" -lt 23000 ]; }; then
   exec node --disable-warning=ExperimentalWarning "$entry" "$@"
 fi
-echo "Install Node 22.18 to 22.x or Node 23.6 or later to run statechart." >&2
+needs="statechart needs Node 22.18 to 22.x or Node 23.6 or later"
+if ! node_path=$(command -v node); then
+  echo "$needs, but no node is on PATH." >&2
+elif [ -n "$found" ]; then
+  echo "$needs, but $PWD uses Node $found ($node_path). A version manager can pin Node per folder, so a newer Node may already be installed." >&2
+else
+  echo "$needs, but \`node --version\` failed in $PWD:" >&2
+  node --version >&2
+fi
 exit 127

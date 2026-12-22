@@ -57,6 +57,14 @@ test("a fresh plugin installs the checker outside the plugin and can rerun witho
   assert.match(missing.stderr, /Cannot install tla@.*npm/);
   assert.equal(fs.existsSync(path.join(dir, "no-npm")), false);
 
+  // A file where the cache folder belongs blocks the write for every user, root included.
+  const blocked = path.join(dir, "blocked");
+  fs.writeFileSync(blocked, "");
+  const unwritable = run("unwritable", { XDG_CACHE_HOME: blocked });
+  assert.equal(unwritable.status, 2);
+  assert.match(unwritable.stderr, /Cannot install tla@.* Cannot write to the cache folder .*blocked/);
+  assert.doesNotMatch(unwritable.stderr, /Check that npm/);
+
   const first = run("first", {});
   assert.equal(first.status, 0, first.stderr);
   assert.equal(fs.existsSync(path.join(plugin, "node_modules")), false);

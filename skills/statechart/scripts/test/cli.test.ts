@@ -197,18 +197,32 @@ for (const version of ["v22.18.0", "v23.6.0"]) {
   });
 }
 
-for (const [what, bin] of [
-  ["has no runtime", launcherTools],
-  ["has only a node that fails --version", unsetNode],
-  ["has only Node 22.17", fakeRuntime("node", "v22.17.0")],
-  ["has only Node 23.5", fakeRuntime("node", "v23.5.0")],
-  ["has only Bun", fakeRuntime("bun", "1.3.14")],
-  ["has only Deno", fakeRuntime("deno", "deno 2.9.8")],
-] satisfies [string, () => string][]) {
-  test(`the launcher requests a supported Node version when PATH ${what}`, () => {
-    const r = run(path.join(corpus, "Login"), { command: [launcher], env: { PATH: bin() } });
+const needs = "statechart needs Node 22.18 to 22.x or Node 23.6 or later";
+const tooOld = (version: string) => (bin: string) =>
+  `${needs}, but ${process.cwd()} uses Node ${version} (${path.join(bin, "node")}). A version manager can pin Node per folder, so a newer Node may already be installed.\n`;
+const noNode = () => `${needs}, but no node is on PATH.\n`;
+
+for (const [what, makeBin, message] of [
+  ["has no runtime", launcherTools, noNode],
+  [
+    "has only a node that fails --version",
+    unsetNode,
+    () =>
+      `${needs}, but \`node --version\` failed in ${process.cwd()}:\nNo version is set for node.\n`,
+  ],
+  ["has only Node 22.17", fakeRuntime("node", "v22.17.0"), tooOld("v22.17.0")],
+  ["has only Node 23.5", fakeRuntime("node", "v23.5.0"), tooOld("v23.5.0")],
+  ["has only Bun", fakeRuntime("bun", "1.3.14"), noNode],
+  ["has only Deno", fakeRuntime("deno", "deno 2.9.8"), noNode],
+] satisfies [string, () => string, (bin: string) => string][]) {
+  test(`the launcher says which Node it found when PATH ${what}`, () => {
+    const bin = makeBin();
+    const r = run(path.join(corpus, "Login"), {
+      command: [launcher],
+      env: { PATH: bin, PWD: process.cwd() },
+    });
     assert.equal(r.status, 127);
-    assert.equal(r.stderr, "Install Node 22.18 to 22.x or Node 23.6 or later to run statechart.\n");
+    assert.equal(r.stderr, message(bin));
     assert.deepEqual(r.files, []);
   });
 }

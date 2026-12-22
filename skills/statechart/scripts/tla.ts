@@ -53,6 +53,7 @@ export async function tlaCli(): Promise<string> {
   if (installed(target, version)) return cli(target);
 
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-install-"));
+  let downloaded = false;
   try {
     fs.writeFileSync(path.join(stage, "package.json"), manifest);
     fs.writeFileSync(path.join(stage, "package-lock.json"), lock);
@@ -61,14 +62,17 @@ export async function tlaCli(): Promise<string> {
       windowsHide: true,
     });
     if (!installed(stage, version)) throw new Error("npm did not install the expected CLI.");
+    downloaded = true;
     fs.mkdirSync(path.dirname(target), { recursive: true });
     publish(stage, target);
   } catch (error) {
     // Another worker may have finished installing the same lockfile first.
     if (installed(target, version)) return cli(target);
-    const hint = fs.existsSync(target)
-      ? `Clear the incomplete cache at ${target} and retry.`
-      : `Check that npm is available or run npm ci in ${scripts}.`;
+    const hint = !downloaded
+      ? `Check that npm is available and can reach its registry, or run npm ci in ${scripts}.`
+      : fs.existsSync(target)
+        ? `Clear the incomplete cache at ${target} and retry.`
+        : `Cannot write to the cache folder ${path.dirname(target)}. Make it writable, set XDG_CACHE_HOME to a writable folder, or run npm ci in ${scripts}.`;
     throw new Error(
       `Cannot install tla@${version}. ${hint}\n${error instanceof Error ? error.message : error}`,
     );
