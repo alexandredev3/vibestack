@@ -37,7 +37,7 @@ test("the shell can launch skill tools from a fresh checkout", () => {
   for (const path of [
     "playbook/scripts/watch-pr/watch-pr",
     "statechart/scripts/statechart",
-    "statechart/scripts/test/java.ts",
+    "statechart/scripts/test/checker.ts",
     "pr-brief/scripts/prepare.sh",
     "pr-brief/scripts/lock.sh",
     "pr-brief/scripts/save.sh",

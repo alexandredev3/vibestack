@@ -43,3 +43,21 @@ claude plugin validate .
 For a local marketplace, Claude Code reads the folder directly. Run `/reload-plugins` after edits. Codex caches a copy. To refresh it, run `codex plugin remove vibestack@vibestack` followed by `codex plugin add vibestack@vibestack`, then start a new session.
 
 Verify a change from a different project directory. Ask `playbook` to trace a function without editing, `swarm` to divide two read-only checks, and `pr-brief` to brief a known pull request. Check that each skill finds its siblings and reports unsupported capabilities. To exercise the brief without accessing a forge, run `bash skills/pr-brief/scripts/test.sh` from this repo with a supported [TypeScript runtime](../skills/pr-brief/scripts/node-ts).
+
+### Check the statechart backend
+
+[Statechart](../skills/statechart/SKILL.md) runs the pinned `tla` npm package on Node 22.18 to 22.x or Node 23.6 or later. The default tests compare its charts, reports and exit codes with the committed Java TLC results.
+
+```sh
+cd skills/statechart/scripts
+npm ci --ignore-scripts
+npm test
+```
+
+For an independent comparison, install a JDK (11 or later) and download [tla2tools.jar v1.7.4](https://github.com/tlaplus/tlaplus/releases/download/v1.7.4/tla2tools.jar). From the same directory, run the suite with the path to the JAR.
+
+```sh
+TLA2TOOLS=/absolute/path/to/tla2tools.jar npm test
+```
+
+This adds Java checks for generated models and configuration files and uses Java for direct TLC comparisons. Set `JAVA` to the Java executable if it is outside `PATH`. Both variables apply only to tests. The statechart command still runs TypeScript.
