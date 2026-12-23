@@ -1,6 +1,6 @@
 # Vibestack
 
-Vibestack bundles engineering skills for coding agents. Use `playbook` to take a task from investigation through verification. Plan and iterate on your work with `grill-me` until its open decisions are settled, check a TLA+ model of a system with `statechart` to draw the shortest path to each state that breaks a rule, and split work across parallel workers with `swarm`.
+Vibestack bundles engineering skills for coding agents. Use [`playbook`](docs/playbook.md) to take a task from investigation through verification. Plan and iterate on your work with [`grill-me`](docs/grill-me.md) until its open decisions are settled, check a TLA+ model of a system with [`statechart`](docs/statechart.md) to draw the shortest path to each state that breaks a rule, and split work across parallel workers with [`swarm`](docs/swarm.md).
 
 Browse the [skill guide](docs/README.md) by task for example prompts and commands for Claude Code and Codex.
 
