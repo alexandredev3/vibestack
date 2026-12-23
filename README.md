@@ -2,8 +2,6 @@
 
 Vibestack bundles engineering skills for coding agents. Use [`playbook`](docs/playbook.md) to take a task from investigation through verification, [`swarm`](docs/swarm.md) to split independent work, or [`pr-brief`](docs/pr-brief.md) to understand a pull request before reviewing it.
 
-AI agents write a lot of slop code, and more throughput doesn't fix that. As [poteto](https://x.com/poteto) puts it, "if you want to go fast, go deep first." Vibestack helps you write less code and better code.
-
 Browse the [skill guide](docs/README.md) by task for example prompts and commands for Claude Code and Codex.
 
 ## Install from a clone
